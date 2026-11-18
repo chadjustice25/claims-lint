@@ -1,5 +1,5 @@
 # 002-rules-loader (milestone M0)
-**Status:** open · **Branch:** `task/002-rules-loader`
+**Status:** merged · **Branch:** `task/002-rules-loader`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "002-rules-loader",
  "family": "code",
  "task_type": "parser",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/002-rules-loader",
  "owns": [
   "src/rules/load.ts",
@@ -104,7 +104,10 @@ Nothing else.
 - Any new dependency.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `134f400` (fast-forward). Attempt 1 passed the gate with the ownership check on: `PASS npm-check: type check clean, 21 tests passed in 2 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 99,181 tokens, 28 tool calls, about 5 minutes. 16 loader tests.
+
+- Where the order was silent: a second document is V20 at the `---` line that starts it; an unclosed quote is reported at the line where the quote opens (the parser reports the end of the file); the duplicate key's name is taken from the parsed tree.
+- The sandbox refused the `$(git rev-parse ...)` form of the gate command; the worker ran the same script by its literal path from the worktree's root. Later spawns give that path in the spawn prompt, not in the work order.
 
 ## Review
-*Filled in by the lead.*
+Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.

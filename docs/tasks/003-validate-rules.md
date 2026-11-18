@@ -27,7 +27,9 @@
  ],
  "read_first": [
   "docs/DESIGN.md",
-  "checks/npm-check.sh"
+  "checks/npm-check.sh",
+  "src/rules/load.ts",
+  "tests/unit/load/load.test.ts"
  ],
  "gate": {
   "argv": [
