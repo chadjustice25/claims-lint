@@ -1,0 +1,5 @@
+{
+  "project": "claims-lint",
+  "shared": false,
+  "notes": "claims-lint is the harness's first public pilot. Work orders live in docs/tasks/ and every gate is checks/npm-check.sh, which wraps the project's own `npm run check`. Evidence logs in .harness/log/ are gitignored because the repository goes public; the maintainer keeps a private copy."
+}

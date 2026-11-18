@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+*.private.yaml
+*.private.md
+.harness/log/
+.harness/notes/
+.harness/exports/
+.DS_Store
