@@ -1,5 +1,5 @@
 # 001-skeleton (milestone M0)
-**Status:** open · **Branch:** `task/001-skeleton`
+**Status:** merged · **Branch:** `task/001-skeleton`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "001-skeleton",
  "family": "code",
  "task_type": "scaffold",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/001-skeleton",
  "owns": [
   "package.json",
@@ -111,7 +111,12 @@ Nothing else. The harness's run of the gate fails on any other changed or added 
 - Editing `docs/`, `checks/`, `.harness/` or `.gitignore`.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `9f657cd` (fast-forward). Attempt 1 passed the gate with the ownership check on: `PASS npm-check: type check clean, 5 tests passed in 1 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 80,604 tokens, 22 tool calls, about 2.5 minutes.
+
+- Deviations: `tsconfig.json` adds `"types": ["node"]`; `@types/node` resolved to `24.19.2`. Every listed compiler option was accepted.
+- The sandbox refused `source ~/.nvm/nvm.sh`; the worker put Node 24's `bin` first on `PATH`. Orders 002 to 005 now say so.
+- The worker read the gate's Done-when line as "run from the main checkout"; orders 002 to 005 now say to run it from the worktree's root.
+- `npm audit`: 0 vulnerabilities in runtime dependencies; 5 high in development dependencies (`picomatch`, through the test toolchain). Not shipped; left for a later dependency override.
 
 ## Review
-*Filled in by the lead.*
+Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.

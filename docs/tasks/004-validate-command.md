@@ -93,13 +93,14 @@ Nothing else.
 - `scripts/expect-all.sh` needs `dist/cli.js`; the vitest global setup builds it before the suite, so the tests can call the script directly.
 - "1 directories" is the fixed plural form, kept simple so the result line is one template.
 - If `validateRules` or `loadRulesFile` disagrees with DESIGN.md §1.7 for some case, do not change them: write the `.expected` file to the design, let that case fail, and report the disagreement.
-- The gate path in the header is repo-relative and runs from the main checkout, never your worktree. Run it as the Done-when command shows.
+- The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
+- Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
 
 ## Done when
 - [ ] `npm ci` exits 0 and `npm run check` exits 0.
 - [ ] `npm run build && node dist/cli.js validate --rules tests/invalid/V01.yaml; echo "exit $?"` prints the V01 line twice (error line, then result line) and `exit 3`.
 - [ ] `scripts/expect-all.sh tests/invalid` exits 0 and its last line is `PASS expect-all: 16 cases in 1 directories`.
-- [ ] The gate passes from the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"` prints `PASS npm-check: ...` and exits 0.
+- [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
 - [ ] `git status --porcelain` is empty after your commit, and `git log -1 --format=%B | grep -c Claude-Session` prints `0`.
 
 ## Out of scope

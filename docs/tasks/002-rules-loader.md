@@ -24,7 +24,9 @@
  ],
  "read_first": [
   "docs/DESIGN.md",
-  "checks/npm-check.sh"
+  "checks/npm-check.sh",
+  "src/cli.ts",
+  "package.json"
  ],
  "gate": {
   "argv": [
@@ -87,12 +89,13 @@ Nothing else.
 ## Known gaps
 - The `yaml` package reports a duplicate key as an error with its own code; map that code to `V16`, and keep the mapping in one place in `load.ts`.
 - `exactOptionalPropertyTypes` is on: leave `style` out rather than setting it to `undefined`.
-- The gate path in the header is repo-relative and runs from the main checkout, never your worktree. Run it as the Done-when command shows.
+- The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
+- Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
 
 ## Done when
 - [ ] `npm ci` exits 0 and `npm test -- tests/unit/load` exits 0.
 - [ ] `npm run check` exits 0.
-- [ ] The gate passes from the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"` prints `PASS npm-check: ...` and exits 0.
+- [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
 - [ ] `git status --porcelain` is empty after your commit, and `git log -1 --format=%B | grep -c Claude-Session` prints `0`.
 
 ## Out of scope

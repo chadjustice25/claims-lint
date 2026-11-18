@@ -72,14 +72,15 @@ Nothing else.
 - The `samples/` folders of §8.3 are milestone M1 and M2 work; do not create them.
 - The hashes stay `sha256:<...>` until milestone M2 stamps them; `validate` checks only that one is present per hash column.
 - If `validate` rejects either file, the design and the validator disagree. Do not edit the example to make it pass: report the exact error line, and leave the failing test in place.
-- The gate path in the header is repo-relative and runs from the main checkout, never your worktree. Run it as the Done-when command shows.
+- The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
+- Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
 
 ## Done when
 - [ ] `npm ci` exits 0 and `npm run check` exits 0.
 - [ ] `npm run build && node dist/cli.js validate --rules examples/jane-doe/rules.yaml` exits 0 and prints `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`.
 - [ ] `node dist/cli.js validate --rules examples/wrenfield-aq/rules.yaml` exits 0 and prints `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`.
 - [ ] `scripts/expect-all.sh tests/invalid` still exits 0.
-- [ ] The gate passes from the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"` prints `PASS npm-check: ...` and exits 0.
+- [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
 - [ ] `git status --porcelain` is empty after your commit, and `git log -1 --format=%B | grep -c Claude-Session` prints `0`.
 
 ## Out of scope

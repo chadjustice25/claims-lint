@@ -89,12 +89,13 @@ Nothing else.
 ## Known gaps
 - §1.7's V13 detail text `<detail>` is not fixed by the design. Use short fixed phrases (`missing "fixture"`, `id must start with "JD-004-"`, `against names "French", which is not a near term`) and assert them in the tests, so they cannot drift.
 - `lines` is allowed on all three rule types; `allow` is not allowed on `require_with` (V13).
-- The gate path in the header is repo-relative and runs from the main checkout, never your worktree. Run it as the Done-when command shows.
+- The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
+- Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
 
 ## Done when
 - [ ] `npm ci` exits 0 and `npm test -- tests/unit/validate` exits 0.
 - [ ] `npm run check` exits 0.
-- [ ] The gate passes from the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"` prints `PASS npm-check: ...` and exits 0.
+- [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
 - [ ] `git status --porcelain` is empty after your commit, and `git log -1 --format=%B | grep -c Claude-Session` prints `0`.
 
 ## Out of scope

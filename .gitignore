@@ -7,3 +7,4 @@ coverage/
 .harness/notes/
 .harness/exports/
 .DS_Store
+.claude/worktrees/
