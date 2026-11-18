@@ -43,6 +43,8 @@
 }
 ```
 
+**Held** since 2026-11-18 by the maintainer, until the plan for how this order is run is written. Do not route it before then.
+
 ## Goal
 Add the two shipped examples, a person's résumé ledger (Jane Doe) and a consumer product's marketing ledger (Wrenfield Labs AQ-2), each as a ledger and a rules file, plus the list of invented names. They are the project's public demonstration that claims-lint is not tied to one field (DESIGN.md §0.3), and every later milestone tests against them. This closes milestone M0: both rules files pass `validate` with the exact result lines DESIGN.md gives.
 

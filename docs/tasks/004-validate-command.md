@@ -48,6 +48,8 @@
 }
 ```
 
+**Held** since 2026-11-18 by the maintainer, until the plan for how this order is run is written. Do not route it before then.
+
 ## Goal
 Add the `validate` command to the CLI, and the two shell scripts every later milestone uses to prove the tool's exit codes and result lines: `scripts/expect.sh` runs one case, `scripts/expect-all.sh` runs every case in a folder. Then add one invalid rules file per active V-code under `tests/invalid/`, each with the exact last line it must produce, so `scripts/expect-all.sh tests/invalid` shows the validator rejecting each defect for the right reason.
 

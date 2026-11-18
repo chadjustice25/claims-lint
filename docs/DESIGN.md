@@ -1147,7 +1147,10 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
                                                         # (P4, P5, P6, P12, P16 need private inputs: local only)
 ```
 
+- It runs on every pull request and on every push to `main`, with `permissions: contents: read` and nothing more.
 - Every `uses:` is pinned to a full commit SHA (P13).
+- Every `npx claims-lint` step runs as `npx --no-install claims-lint`, so CI runs this project's own `bin` and never downloads a registry package of the same name.
+- The CI job starts at M0 with the steps whose commands exist then (checkout, setup-node, `npm ci`, build, `npm run check`, the two `validate` commands) and grows by milestone.
 - The expected-FAIL step means CI shows the gate rejecting bad input on every run, not only passing.
 - Steps for commands that do not exist yet are added in the milestone that builds them; CI never runs a command that is expected to be missing.
 

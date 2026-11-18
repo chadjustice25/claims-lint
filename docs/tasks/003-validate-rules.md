@@ -1,5 +1,5 @@
 # 003-validate-rules (milestone M0)
-**Status:** open · **Branch:** `task/003-validate-rules`
+**Status:** merged · **Branch:** `task/003-validate-rules`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "003-validate-rules",
  "family": "code",
  "task_type": "validator",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/003-validate-rules",
  "owns": [
   "src/rules/schema.ts",
@@ -106,7 +106,11 @@ Nothing else.
 - Changing `src/rules/load.ts` or `src/cli.ts`. If the loader is missing something you need, say so in your report.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `37e5386` (fast-forward). Attempt 1 passed the gate with the ownership check on: `PASS npm-check: type check clean, 64 tests passed in 3 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 153,578 tokens, 31 tool calls, about 6.5 minutes. 43 validation tests; the Jane Doe and Wrenfield files in `tests/unit/validate/examples.ts` were checked against DESIGN.md §1.8 and §1.9 and match exactly.
+
+- Every message template of the §1.7 table is in `validate.ts` and asserted in the tests.
+- §1.7 leaves about ten cases open; the worker chose: a missing `message`, `source`, `source.row`, `source.ref`, fixture `text` or `reason` is V03 `invalid <field> ""`; unknown keys inside `ledger` and `defaults` are labelled `top level`; V13's `<n>` counts from 1; a missing `max` is V14; a fixture `count` must be 1 or more (V14); a missing `approved.by` is V10; a missing or empty `near.terms` is V05; `against` is compared to the `near` terms exactly, without case folding. These are to be written into DESIGN.md §1.7 before work order 004 runs.
+- The loader's dotted paths could collide for a mapping key that itself contains `.` or `[`; no rules-file key does today.
 
 ## Review
-*Filled in by the lead.*
+Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.
