@@ -149,4 +149,9 @@ Merged 2026-11-18 as `67dc209` (fast-forward). Attempt 1 passed the gate with th
 - The worker's worktree was cut from the commit on GitHub, which did not hold this order; it fast-forwarded its branch to local `main` before starting. Later spawns name the base commit.
 
 ## Review
-*Filled in by the lead.*
+Reviewed 2026-11-18 by OpenAI's `gpt-6-astra` (Codex CLI 0.169.0, high effort requested) on `7ad2e95`, before 008 merged and before either order was pushed, from `docs/reviews/m0-007-008_BRIEF.md`, run as two scoped passes. Replies: `docs/reviews/m0-007-008_gpt-6-astra_{A,B}.md`. Each finding re-run and checked by mutation in `docs/reviews/m0-007-008_verification.md`.
+
+- No defect found in the three code changes. The reviewer ran 73 inputs before and after and found only the changes this order asked for.
+- Confirmed A-F3, A-F4, A-F5 (P2): three of this order's tests passed on wrong code (the folding tests, the allow-id line, the V08 flag's scope). Fixed in 008's fix round (`4f64fa9`), which added to `fixes.test.ts`; the reviewer's five mutations now fail the suite.
+- Confirmed A-F1 (P3; reviewer said P0) and A-F2 (P1): two sentences added to DESIGN.md §1.7 before this order did not describe the code. A-F1 is fixed in the text (the `count` bound). A-F2 is fixed in the code by work order 010.
+- A-Q1: this order's "Done when" said every new test must fail on the old code; 6 of the 14 are controls that rightly pass on it. The wording was too strict.

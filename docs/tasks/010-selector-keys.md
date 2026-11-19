@@ -1,5 +1,5 @@
 # 010-selector-keys (milestone M0, fix from the review of 007 and 008)
-**Status:** open · **Branch:** `task/010-selector-keys`
+**Status:** merged · **Branch:** `task/010-selector-keys`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "010-selector-keys",
  "family": "code",
  "task_type": "validator",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/010-selector-keys",
  "owns": [
   "src/rules/validate.ts",
@@ -100,7 +100,13 @@ Nothing else.
 - The existing test files, `src/rules/schema.ts` and `schema/rules.v1.json`.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `2abff1c` (fast-forward). Attempt 1 passed the gate with the ownership check on: `PASS npm-check: type check clean, 102 tests passed in 5 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 83,280 tokens, 16 tool calls, about 1.2 minutes. Merged = first gate-passed commit: yes.
+
+- `selectorsAt` now runs a selector mapping that has a `section` key through `checkKeys`, like every other mapping, before it checks the heading. A mapping without `section` is unchanged.
+- The reviewer's A-F2 script, run unchanged on this build, prints one V02 at line 13, `unknown key "x" in JD-001`.
+- Checked after the gate, in a throwaway copy: with the old `validate.ts` the first two of the five cases fail and the other three pass; removing the new key check fails two tests; treating every mapping as a section selector fails two others.
+- The worker's `npm ci` exited 0 although its sandbox refused the package registry; the install came from the local cache. Noted for the harness, not a fault in this order.
+- Not yet reviewed by anyone outside the vendor that wrote it.
 
 ## Review
 *Filled in by the lead.*

@@ -1,5 +1,5 @@
 # 008-test-hardening (milestone M0, fixes from the review of 001 to 003)
-**Status:** open · **Branch:** `task/008-test-hardening`
+**Status:** merged · **Branch:** `task/008-test-hardening`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "008-test-hardening",
  "family": "code",
  "task_type": "tests",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/008-test-hardening",
  "owns": [
   "tests/unit/validate/validate.test.ts",
@@ -165,7 +165,22 @@ Done when, for this round, in a throwaway copy as before:
 - New behaviour. Every test here pins something DESIGN.md or a merged work order already states.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `f022d0e`, a merge commit: `main` had gained a documents-only commit while this branch was open, so a fast-forward was not possible. Two attempts, both by one worker (Sonnet 5.5 at medium effort) on one branch. Merged = first gate-passed commit: no.
+
+- Attempt 1, `7ad2e95`: passed the gate with the ownership check on, `PASS npm-check: type check clean, 83 tests passed in 4 files; only owned paths changed`. 100,411 tokens, 22 tool calls, about 1.8 minutes. Each of M1 to M8 failed the suite, checked by the worker and again by the orchestrator in a throwaway copy.
+- An independent review of `7ad2e95` then found five more wrong changes this order's tests accepted, and three in 007's tests (Review, below). Three of the five came from inputs this order gave the worker, and one from its instruction to replace a test where it should have said to add to it.
+- Attempt 2, the fix round, `4f64fa9`: passed the gate, `PASS npm-check: type check clean, 97 tests passed in 4 files; only owned paths changed`. The completion report gives 137,535 tokens, 23 tool calls and about 2.8 minutes; it is not clear whether the token figure includes attempt 1.
+- Checked after the gate: the reviewer's fourteen surviving mutations, run through the reviewer's own scripts unchanged, each fail the suite, and so do M1 to M8. The unchanged source passes 97 of 97.
+- Findings on the first gate-passed commit, by class and by who found them: 5 test weaknesses, all found by the independent review; none by the gate or the orchestrator's checks. One of them (the removed line-over-code check) traces to this order's own wording.
 
 ## Review
-*Filled in by the lead.*
+Reviewed 2026-11-18 by OpenAI's `gpt-6-astra` (Codex CLI 0.169.0, high effort requested) on `7ad2e95`, before 008 merged and before either order was pushed, from `docs/reviews/m0-007-008_BRIEF.md`, run as two scoped passes. Replies: `docs/reviews/m0-007-008_gpt-6-astra_{A,B}.md`. Each finding re-run and checked by mutation in `docs/reviews/m0-007-008_verification.md`.
+
+- The reviewer confirmed that each of M1 to M8 fails the suite.
+- Confirmed B-F1 (P2): a missing `must_fail` key had no test; only an empty list did.
+- Confirmed B-F2 (P2): replacing the validator's sort test removed the only check that line outranks code. The order said "Replace it".
+- Confirmed B-F3 (P2, and P3 for the parts outside step 4): the schema test missed a deleted `enum`, an added `const`, the schema-id `const` and the limit `pattern`.
+- Confirmed B-F4 (P2): the loader's sort tests passed when line numbers were compared as text.
+- Confirmed B-F5 (P2): rule lines were asserted only for approved rules.
+- All five are closed by the fix round (`4f64fa9`).
+- B-Q1 (the order of errors that share a line and a code) is now stated in DESIGN.md §1.7. B-Q2 (`--version` literal or package version) changes nothing today.
