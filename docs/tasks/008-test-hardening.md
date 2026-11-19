@@ -12,6 +12,7 @@
  "branch": "task/008-test-hardening",
  "owns": [
   "tests/unit/validate/validate.test.ts",
+  "tests/unit/validate/fixes.test.ts",
   "tests/unit/load/load.test.ts",
   "tests/cli/skeleton.test.ts"
  ],
@@ -67,6 +68,7 @@ Strengthen six tests that pass on wrong code. An independent review of work orde
 
 ## You may change
 - `tests/unit/validate/validate.test.ts`
+- `tests/unit/validate/fixes.test.ts` (fix round only)
 - `tests/unit/load/load.test.ts`
 - `tests/cli/skeleton.test.ts`
 
@@ -121,6 +123,41 @@ Nothing else.
 - [ ] With every change undone, `(cd "$B" && npx vitest run)` exits 0.
 - [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
 - [ ] `git status --porcelain` is empty after your commit, `git diff --stat main -- src schema` prints nothing, and `git log -1 --format=%B | grep -c Claude-Session` prints `0`.
+
+## Fix round (attempt 2)
+An independent review of this order's first commit (`7ad2e95`) and of work order 007 found eight tests that still pass on wrong code (`docs/reviews/m0-007-008_verification.md`: B-F1 to B-F5 here, A-F3 to A-F5 in 007's tests). The second attempt closes them on this branch. For it, this order also owns `tests/unit/validate/fixes.test.ts`. Still tests only.
+
+1. **A missing list** (`validate.test.ts`). On `BASE`, delete the `must_fail` key with its list and keep `must_pass`: exactly `["V08", 13, "JD-001: needs at least one must_fail and one must_pass fixture"]`. The same with `must_pass` deleted and `must_fail` kept: the same one error, at line 13.
+2. **Line outranks code** (`validate.test.ts`). Keep "sorts errors on the same line by code". Add two cases with full `[code, line, message]` lists:
+   - the case this order's first attempt removed, under a true name: `BASE` with `id: jd-1` and `type: nope` gives `["V04", 3, 'malformed rule id "jd-1"']`, then `["V03", 4, 'jd-1: invalid type "nope"']`;
+   - one the validator finds in the opposite order: `BASE` with the line `    severity: error` replaced by `    terms: []` and the line `    terms: ["a"]` replaced by `    severity: x` gives `["V05", 5, 'JD-001: "terms" must be a non-empty list of terms']`, then `["V03", 11, 'JD-001: invalid severity "x"']`.
+3. **The schema test** (`validate.test.ts`). Replace the "more than 10" count with the exact list of the 14 paths that hold an `enum`. Assert that no object holding an `enum` also holds a `const`. Also assert `$defs.top.properties.schema.const` equals `SCHEMA_ID` and `$defs.known_limit.properties.limit.pattern` equals `LIMIT_PATTERN.source`.
+4. **Numeric line order in the loader** (`load.test.ts`). Add a case with errors on lines 2 and 11: `"\na: !nope 1\n" + "\n".repeat(7) + "b: 1\nb: 2\n"` gives `{ code: "V20", line: 2, message: "invalid YAML: Unresolved tag: !nope" }`, then `{ code: "V16", line: 11, message: 'duplicate key "b"' }`.
+5. **Lines of rules that are not approved** (`validate.test.ts`). Assert that `BASE`, whose one rule is a candidate, validates with that rule at line 3, and that the two retired rules of "defaults a missing window, near words, bare_upper_bound and ledger" are at lines 4 and 15.
+6. **Folding** (`fixes.test.ts`). Add three cases, quoting the terms in the YAML: `near` term `𐐀` (U+10400) with `against: ["𐐨"]` (U+10428) is valid; `near` term `.` with `against: ["a"]` is V13; `near` term `[` with `against: ["]"]` is V13. Assert the full `[code, line, message]` for the two errors.
+7. **The id's own line** (`fixes.test.ts`). Add a duplicate-id case and a wrong-prefix case in which the later entry's `id` is not its first key and sits on a later line than the entry starts, and assert the full `[code, line, message]` at the id's line. Make "does not also report a duplicate that fails the prefix check" assert codes and lines as well as messages.
+8. **V08 in two rules** (`fixes.test.ts`). One file with two rules, each with `fixtures: {}`, gives two V08 errors, one per rule, each at its own line.
+
+Done when, for this round, in a throwaway copy as before:
+- [ ] Each wrong change below makes `npx vitest run` exit non-zero, one at a time. Report the failing tests for each.
+  | # | File | Wrong change |
+  |---|---|---|
+  | R1 | `src/rules/validate.ts` | in `fixturesAt`, skip the check for `must_fail` when that key is absent and `must_pass` is present |
+  | R2 | `src/rules/validate.ts` | the final sort returns 0 for errors on different lines and compares codes only on the same line |
+  | R3 | `src/rules/validate.ts` | the final sort ignores lines when there are exactly two errors |
+  | R4 | `schema/rules.v1.json` | `"severity": { "enum": ["error", "advisory"] }` becomes `"severity": {}` |
+  | R5 | `schema/rules.v1.json` | the same object gains `"const": "error"` |
+  | R6 | `schema/rules.v1.json` | the schema `const` becomes `"claims-lint/v2"` |
+  | R7 | `schema/rules.v1.json` | the limit `pattern` becomes `"^L[0-9]$"` |
+  | R8 | `src/rules/load.ts` | the sort compares `String(line)` values with `localeCompare` |
+  | R9 | `src/rules/validate.ts` | `type, id, line,` becomes `type, id, line: status === "approved" ? line : 0,` in all three places |
+  | R10 | `src/rules/validate.ts` | in `foldEqual`, `Array.from(a)` and `Array.from(b)` become `a.split("")` and `b.split("")` |
+  | R11 | `src/rules/validate.ts` | in `foldEqual`, the pattern is built from the raw character instead of its `\u{...}` escape |
+  | R12 | `src/rules/validate.ts` | the duplicate-id error is reported at the entry's line (`eLine`) |
+  | R13 | `src/rules/validate.ts` | the prefix error is reported at the entry's line (`eLine`) |
+  | R14 | `src/rules/validate.ts` | the V08 flag is declared once for the whole file instead of inside `fixturesAt` |
+- [ ] M1 to M8 above still fail the suite, and the unchanged source passes.
+- [ ] The gate passes, `git status --porcelain` is empty after your commit, `git diff --stat main -- src schema` prints nothing, and the new commit's message has no `Claude-Session` line.
 
 ## Out of scope
 - Any change to `src/` or `schema/`. If a strengthened test fails on the source as it is, the source is wrong: leave the test failing and report it.

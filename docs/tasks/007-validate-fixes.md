@@ -1,5 +1,5 @@
 # 007-validate-fixes (milestone M0, fixes from the review of 001 to 003)
-**Status:** open · **Branch:** `task/007-validate-fixes`
+**Status:** merged · **Branch:** `task/007-validate-fixes`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "007-validate-fixes",
  "family": "code",
  "task_type": "validator",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/007-validate-fixes",
  "owns": [
   "src/rules/validate.ts",
@@ -138,7 +138,15 @@ Nothing else.
 - Weak tests the review found (work order 008) and the `validate` command (work order 004).
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-18 as `67dc209` (fast-forward). Attempt 1 passed the gate with the ownership check on: `PASS npm-check: type check clean, 78 tests passed in 4 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 98,120 tokens, 23 tool calls, about 1.7 minutes. 14 new tests in a new file, `tests/unit/validate/fixes.test.ts`; `validate.test.ts` is unchanged.
+
+- Duplicate `allow` ids: a set of ids per rule in `allowAt`; a repeat is V13 on the later entry, at its id's line. The reviewer's D-F1 script, run unchanged, now prints `ok: false`, and the one error is V13 at line 17.
+- V08: reported once per rule. The reviewer's D-F2 script, run unchanged, now prints one V08 at line 12.
+- `against`: compared under the rule's case setting by a small `foldEqual` function, which uses a regular expression with the `i` and `u` flags for simple case folding. Milestone M1's text pipeline replaces it.
+- Checked after the gate, in a throwaway copy: with the old `validate.ts`, 8 of the new tests fail and no old test does. Five single wrong changes to the new code each fail the suite: no duplicate check, no V08 guard, folding on a sensitive rule, lowercasing in place of simple folding, and ignoring `defaults.case`.
+- The other 6 new tests pass on the old code too; they pin behaviour that was already right.
+- One new test (a duplicate id that also fails the prefix check) asserts the two messages only, not their codes and lines.
+- The worker's worktree was cut from the commit on GitHub, which did not hold this order; it fast-forwarded its branch to local `main` before starting. Later spawns name the base commit.
 
 ## Review
 *Filled in by the lead.*
