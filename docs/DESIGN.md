@@ -145,7 +145,7 @@ Every `allow` entry carries one `fixture` string of its own (§3).
 | V10 | `status: approved` without `approved`, or a `ledger_row` source without one hash per hash column | `<id>: approved rule lacks "approved"` / `<id>: ledger source lacks a hash for "<column>"` |
 | V11 | reserved (`status_gate`, §0.2) | |
 | V12 | zero rules | `no rules in file` |
-| V13 | `allow` on `require_with`, or an `allow` entry without `id`, `terms`, `reason` or `fixture`, or an `allow` id that does not start with its rule id, or `against` naming a term that is not one of the rule's `near` terms | `<id>: invalid allow entry <n>: <detail>` |
+| V13 | `allow` on `require_with`, or an `allow` entry without `id`, `terms`, `reason` or `fixture`, or an `allow` id that does not start with its rule id, or a duplicate `allow` id within the rule, or `against` naming a term that is not one of the rule's `near` terms | `<id>: invalid allow entry <n>: <detail>` |
 | V14 | `max`, `words`, `gap_words` out of range (`max` >= 0 with at most 6 decimal places; `words` 1 to 50; `gap_words` 0 to 5) | `<id>: <field> out of range` |
 | V15 | a fixture `reason` that names a different rule ID than its own | `<id>: fixture reason belongs to another rule` |
 | V16 | duplicate key in a mapping | `duplicate key "<key>"` |
@@ -154,7 +154,41 @@ Every `allow` entry carries one `fixture` string of its own (§3).
 | V19 | `lines` with both `only` and `skip`, an unknown selector, or `section` with an empty heading | `<id>: invalid lines filter: <detail>` |
 | V20 | the file is not valid YAML 1.2 (a syntax error, a tab used for indentation, an unclosed quote) | `invalid YAML: <the parser's message>` |
 
-V-codes V01 to V17, V19 and V20 check the file's shape only. Every error is reported, sorted by line; `FILE:LINE` is the line of the offending key or value. They check that each hash is present; whether a hash is current is `drift`'s job (§7).
+V-codes V01 to V17, V19 and V20 check the file's shape only. Every error is reported, sorted by line, then by code; `FILE:LINE` is the line of the offending key or value. They check that each hash is present; whether a hash is current is `drift`'s job (§7).
+
+Cases the table leaves open are decided as follows:
+
+- **A missing or blank required string.** A rule without `message` or `source`, a `ledger_row` source without `row`, an `external` source without `ref`, a fixture without `text` and a must_fail fixture without `reason` are each V03, with the key's own name as `<field>` and an empty value: `<id>: invalid message ""`, `<id>: invalid row ""`. The line is the line where the mapping that lacks the key starts. A value that is present but blank, or not a string, is V03 too, printed as written, at the value's line. A missing `type`, `severity` or `status` is reported the same way.
+- **V02's label.** An unknown key inside `ledger` or `defaults` is `in top level`. An unknown key anywhere inside a rule, at any depth, is `in <that rule's id>`.
+- **V13's `<n>`** is the entry's position in the rule's `allow` list, counting from 1.
+- **A `ceiling` rule without `max`** is V14, `<id>: max out of range`, at the rule's line.
+- **A fixture's `count`** must be a whole number, 1 or more. Anything else is V14, `<id>: count out of range`.
+- **`approved` without `by`**, or with a blank `by`, is V10, `<id>: approved rule lacks "approved"`.
+- **`near` without `terms`**, or with an empty list, is V05 with the field written `near.terms`: `<id>: "near.terms" must be a non-empty list of terms`.
+- **`against` follows the rule's case setting** (§4.5). On a case-insensitive rule, `against: ["spanish"]` names the `near` term `Spanish`. On a `case: sensitive` rule the two must be spelled the same, and a difference in case is V13.
+
+The `<detail>` of V13 and V19 is always one of these phrases:
+
+| Code | When | `<detail>` |
+|---|---|---|
+| V13 | `allow` is not a list (reported as entry 1) | `"allow" must be a list` |
+| V13 | an entry is not a mapping | `must be a mapping` |
+| V13 | `id`, `reason` or `fixture` is missing or blank, or `terms` is missing or an empty list | `missing "<key>"` |
+| V13 | the id is not the rule id, a `-` and at least one more character | `id must start with "<rule id>-"` |
+| V13 | the id repeats the id of an earlier entry of the same rule (reported on the later entry, at its id) | `duplicate allow id "<allow id>"` |
+| V13 | a term that is not a string | `"terms" must be a list of strings` |
+| V13 | `against` on a rule without `near` | `"against" needs a rule with "near"` |
+| V13 | `against` is not a non-empty list of strings | `"against" must be a non-empty list of terms` |
+| V13 | an `against` entry is not one of the rule's `near` terms | `against names "<term>", which is not a near term` |
+| V13 | `allow` on a `require_with` rule (reported as entry 1) | `allow is not valid on require_with` |
+| V19 | `lines` is not a mapping | `must be a mapping with "only" or "skip"` |
+| V19 | both `only` and `skip` | `both "only" and "skip"` |
+| V19 | neither `only` nor `skip` | `needs "only" or "skip"` |
+| V19 | `only` or `skip` is not a non-empty list | `"<only or skip>" must be a non-empty list of selectors` |
+| V19 | a selector other than `dated`, `top_block` or `{ section: ... }` (§2.5) | `unknown selector "<selector>"` |
+| V19 | `section` with an empty heading | `section needs a non-empty heading` |
+
+Known limit: the loader finds each node's line by a dotted path (`rules[0].source.hashes.Status`), so a mapping key that itself contains `.` or `[` could give two nodes the same path, and an error on one would be reported at the other's line. No key the schema names contains either character. The keys a rules file chooses freely are the hash-column names under `source.hashes` (§1.2), so the limit is reachable only through a column named with `.` or `[`.
 
 ### 1.8 Worked example: the fictional ledger "Jane Doe"
 

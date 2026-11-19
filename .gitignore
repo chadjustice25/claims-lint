@@ -8,3 +8,4 @@ coverage/
 .harness/exports/
 .DS_Store
 .claude/worktrees/
+.claude/agents/
