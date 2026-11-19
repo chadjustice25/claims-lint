@@ -97,6 +97,22 @@ function validDate(s: string): boolean {
   );
 }
 
+// Equality under Unicode simple case folding (DESIGN.md 4.5). The text pipeline
+// in milestone M1 replaces this. A regular expression with the i and u flags
+// compares by simple case folding, so each pair of code points is identical or
+// matches one anchored to the other; full folding (ß to ss) does not apply.
+function foldEqual(a: string, b: string): boolean {
+  const x = Array.from(a);
+  const y = Array.from(b);
+  if (x.length !== y.length) return false;
+  return x.every((c, i) => {
+    const d = y[i] as string;
+    if (c === d) return true;
+    const hex = (c.codePointAt(0) as number).toString(16);
+    return new RegExp(`^\\u{${hex}}$`, "iu").test(d);
+  });
+}
+
 function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
   return typeof v === "string" && (list as readonly string[]).includes(v);
 }
@@ -408,6 +424,7 @@ export function validateRules(
     ruleId: string,
     near: Near | undefined,
     hasNear: boolean,
+    caseMode: CaseMode,
   ): AllowEntry[] | undefined => {
     if (!has(m.obj, "allow")) return [];
     const path = join(m.path, "allow");
@@ -421,6 +438,7 @@ export function validateRules(
       return undefined;
     }
     const out: AllowEntry[] = [];
+    const seenIds = new Set<string>();
     let allOk = true;
     v.forEach((e, i) => {
       const n = i + 1;
@@ -443,6 +461,11 @@ export function validateRules(
       else if (ruleId !== "" && (!id.startsWith(`${ruleId}-`) || id === `${ruleId}-`)) {
         bad(valueLine(join(ePath, "id"), eLine), n, `id must start with "${ruleId}-"`);
         ok = false;
+      } else if (seenIds.has(id)) {
+        bad(valueLine(join(ePath, "id"), eLine), n, `duplicate allow id "${id}"`);
+        ok = false;
+      } else {
+        seenIds.add(id);
       }
       let terms: string[] | undefined;
       const tv = e["terms"];
@@ -485,7 +508,10 @@ export function validateRules(
           against = av as string[];
           if (near !== undefined) {
             av.forEach((a, j) => {
-              if (!near.terms.includes(a as string)) {
+              const named = near.terms.some((t) =>
+                caseMode === "sensitive" ? t === a : foldEqual(t, a as string),
+              );
+              if (!named) {
                 bad(valueLine(`${aPath}[${j}]`, aLine), n, `against names "${a as string}", which is not a near term`);
                 ok = false;
               }
@@ -531,10 +557,12 @@ export function validateRules(
     checkKeys(fm, ALLOWED_KEYS.fixtures, label);
     let ok = true;
     const lists: Record<"must_fail" | "must_pass", unknown[]> = { must_fail: [], must_pass: [] };
+    let v08 = false;
     for (const k of ["must_fail", "must_pass"] as const) {
       const l = v[k];
       if (!Array.isArray(l) || l.length === 0) {
-        add("V08", has(v, k) ? valueLine(join(path, k), line) : line, need);
+        if (!v08) add("V08", has(v, k) ? valueLine(join(path, k), line) : line, need);
+        v08 = true;
         ok = false;
       } else {
         lists[k] = l;
@@ -723,6 +751,7 @@ export function validateRules(
     newline_is_boundary: false,
     abbreviations: [],
   };
+  let defCase: CaseMode = "insensitive";
   if (has(root, "defaults")) {
     const dv = root["defaults"];
     const dLine = valueLine("defaults", rootLine);
@@ -737,7 +766,10 @@ export function validateRules(
       if (has(dv, "case")) {
         const c = enumField(dm, "case", CASE_MODES, "top level", false);
         if (c === undefined) ok = false;
-        else next.case = c;
+        else {
+          next.case = c;
+          defCase = c;
+        }
       }
       if (has(dv, "near_words")) {
         const n = intField(dm, "near_words", "top level", 1, 50);
@@ -846,7 +878,7 @@ export function validateRules(
       if (type === "forbid") {
         const terms = termsAt(rm, "terms", id);
         const near = nearAt(rm, id, defNear);
-        const allow = allowAt(rm, id, idOk ? id : "", near, has(r, "near"));
+        const allow = allowAt(rm, id, idOk ? id : "", near, has(r, "near"), caseMode ?? defCase);
         if (common() && terms !== undefined && allow !== undefined && !(has(r, "near") && near === undefined)) {
           typed = {
             type, id, line,
@@ -918,7 +950,7 @@ export function validateRules(
         const gap = intField(rm, "gap_words", id, 0, 5);
         const near = nearAt(rm, id, defNear);
         const bub = enumField(rm, "bare_upper_bound", BARE_UPPER_BOUNDS, id, false);
-        const allow = allowAt(rm, id, idOk ? id : "", near, has(r, "near"));
+        const allow = allowAt(rm, id, idOk ? id : "", near, has(r, "near"), caseMode ?? defCase);
         if (
           common() && nouns !== undefined && max !== undefined &&
           !(gapPresent && gap === undefined) &&

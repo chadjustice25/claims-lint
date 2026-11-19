@@ -1,0 +1,203 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadRulesFile } from "../../../src/rules/load.js";
+import { validateRules } from "../../../src/rules/validate.js";
+import type { ValidateResult } from "../../../src/rules/validate.js";
+
+// Fixes from the review of work orders 001 to 003: duplicate allow ids (V13),
+// V08 reported once per rule, and "against" following the rule's case setting.
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "claims-lint-validate-fixes-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function run(yaml: string): ValidateResult {
+  const path = join(dir, "rules.yaml");
+  writeFileSync(path, yaml);
+  const loaded = loadRulesFile(path);
+  if (!loaded.ok) throw new Error(`loader failed: ${JSON.stringify(loaded.errors)}`);
+  return validateRules(loaded);
+}
+
+function errs(yaml: string): [string, number, string][] {
+  const r = run(yaml);
+  if (r.ok) throw new Error("expected validation errors");
+  return r.errors.map((e) => [e.code, e.line, e.message]);
+}
+
+const BASE = `schema: claims-lint/v1
+rules:
+  - id: JD-001
+    type: forbid
+    severity: error
+    status: candidate
+    message: "m"
+    source:
+      kind: external
+      ref: "r"
+    terms: ["a"]
+    fixtures:
+      must_fail:
+        - text: "a"
+          reason: 'JD-001 x'
+      must_pass:
+        - text: "b"
+`;
+
+function mutate(...pairs: [string, string][]): string {
+  let s = BASE;
+  for (const [from, to] of pairs) {
+    if (!s.includes(from)) throw new Error(`BASE lacks ${JSON.stringify(from)}`);
+    s = s.replace(from, to);
+  }
+  return s;
+}
+
+const DUP = (second: string): string => `schema: claims-lint/v1
+rules:
+  - id: JD-004
+    type: forbid
+    severity: error
+    status: candidate
+    message: "Spanish is conversational."
+    source:
+      kind: external
+      ref: "LEDGER.md"
+    terms: ["fluent"]
+    allow:
+      - id: JD-004-A1
+        terms: ["native English speaker"]
+        reason: "Permitted phrase."
+        fixture: "Native English speaker with conversational Spanish."
+      - id: ${second}
+        terms: ["fluent in Python"]
+        reason: "Permitted phrase."
+        fixture: "I am fluent in Python. My Spanish is conversational."
+    fixtures:
+      must_fail:
+        - text: "Fluent in Spanish."
+          reason: "JD-004 x"
+      must_pass:
+        - text: "Conversational Spanish."
+`;
+
+describe("duplicate allow id", () => {
+  it("is V13 at the later entry's id", () => {
+    expect(errs(DUP("JD-004-A1"))).toEqual([
+      ["V13", 17, 'JD-004: invalid allow entry 2: duplicate allow id "JD-004-A1"'],
+    ]);
+  });
+
+  it("accepts the same file with distinct ids", () => {
+    expect(run(DUP("JD-004-A2")).ok).toBe(true);
+  });
+
+  it("reports entry 3 when the first and third share an id", () => {
+    const yaml = DUP("JD-004-A2").replace(
+      `    fixtures:`,
+      `      - id: JD-004-A1
+        terms: ["fluent in Rust"]
+        reason: "Permitted phrase."
+        fixture: "I am fluent in Rust. My Spanish is conversational."
+    fixtures:`,
+    );
+    expect(errs(yaml)).toEqual([
+      ["V13", 21, 'JD-004: invalid allow entry 3: duplicate allow id "JD-004-A1"'],
+    ]);
+  });
+
+  it("does not also report a duplicate that fails the prefix check", () => {
+    const e = errs(DUP("JD-004-A1").replace(/id: JD-004-A1/g, "id: JD-009-A1"));
+    expect(e.map((x) => x[2])).toEqual([
+      'JD-004: invalid allow entry 1: id must start with "JD-004-"',
+      'JD-004: invalid allow entry 2: id must start with "JD-004-"',
+    ]);
+  });
+});
+
+describe("V08 once per rule", () => {
+  const V08 = "JD-001: needs at least one must_fail and one must_pass fixture";
+
+  it("empty fixtures mapping gives one error", () => {
+    const yaml = BASE.replace(
+      /    fixtures:\n[\s\S]*$/,
+      "    fixtures: {}\n",
+    );
+    expect(errs(yaml)).toEqual([["V08", 12, V08]]);
+  });
+
+  it("two empty lists give one error at the first list", () => {
+    const yaml = BASE.replace(
+      /      must_fail:\n[\s\S]*$/,
+      "      must_fail: []\n      must_pass: []\n",
+    );
+    expect(errs(yaml)).toEqual([["V08", 13, V08]]);
+  });
+
+  it("an empty must_fail with no must_pass key reports at must_fail", () => {
+    const yaml = BASE.replace(
+      /      must_fail:\n[\s\S]*$/,
+      "      must_fail: []\n",
+    );
+    expect(errs(yaml)).toEqual([["V08", 13, V08]]);
+  });
+
+  it("one empty list is still one error", () => {
+    const yaml = mutate(["      must_pass:\n        - text: \"b\"\n", "      must_pass: []\n"]);
+    expect(errs(yaml)).toEqual([["V08", 16, V08]]);
+  });
+});
+
+describe("against follows the case setting", () => {
+  const rule = (against: string, caseLine: string, near = "Spanish"): string =>
+    mutate(
+      [
+        `    terms: ["a"]\n`,
+        `    terms: ["a"]\n${caseLine}    near: { terms: [${near}], words: 6 }\n` +
+          `    allow:\n      - { id: JD-001-A1, terms: ["x"], against: ["${against}"], reason: "r", fixture: "f" }\n`,
+      ],
+    );
+  const withDefaults = (yaml: string, c: string): string =>
+    yaml.replace("rules:\n", `defaults: { case: ${c} }\nrules:\n`);
+  const V13 = (a: string, line: number): [string, number, string][] => [
+    ["V13", line, `JD-001: invalid allow entry 1: against names "${a}", which is not a near term`],
+  ];
+
+  it("insensitive by default; the entry is kept as written", () => {
+    const r = run(rule("spanish", ""));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const rl = r.rules.rules[0];
+      if (rl?.type !== "forbid") throw new Error("expected a forbid rule");
+      expect(rl.allow[0]?.against).toEqual(["spanish"]);
+    }
+  });
+
+  it("a sensitive rule needs the exact spelling", () => {
+    expect(errs(rule("spanish", "    case: sensitive\n"))).toEqual(V13("spanish", 15));
+    expect(run(rule("Spanish", "    case: sensitive\n")).ok).toBe(true);
+  });
+
+  it("defaults.case sensitive applies when the rule has no case", () => {
+    const e = errs(withDefaults(rule("spanish", ""), "sensitive"));
+    expect(e).toEqual(V13("spanish", 15));
+  });
+
+  it("the rule's own case wins over defaults.case", () => {
+    expect(run(withDefaults(rule("spanish", "    case: insensitive\n"), "sensitive")).ok).toBe(true);
+  });
+
+  it("uses simple folding, not lowercasing", () => {
+    expect(run(rule("ς", "", "σ")).ok).toBe(true);
+  });
+
+  it("uses simple folding, not full folding", () => {
+    expect(errs(rule("STRASSE", "", "Straße"))).toEqual(V13("STRASSE", 14));
+  });
+});
