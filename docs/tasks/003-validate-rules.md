@@ -113,4 +113,12 @@ Merged 2026-11-18 as `37e5386` (fast-forward). Attempt 1 passed the gate with th
 - The loader's dotted paths could collide for a mapping key that itself contains `.` or `[`; no rules-file key does today.
 
 ## Review
-Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.
+Reviewed 2026-11-18 by Gemini (`gemini-3.8-flash-high`, Antigravity CLI 1.5.9, Google pool) on `b5baa4f`, from `docs/reviews/m0-001-003_BRIEF.md`, run as three scoped passes (design, tests, open choices). Replies: `docs/reviews/m0-001-003_gemini-3.8-flash-high_{design,tests,choices}.md`. Each finding re-run and checked by mutation in `docs/reviews/m0-001-003_verification.md`.
+
+- Confirmed D-F1 (P0 on the brief's scale): duplicate `allow` ids within a rule pass validation (§3.1: "unique"). §1.7's V13 row does not list duplicates; add it, then fix.
+- Confirmed D-F2 (P3; reviewer said P1): `fixtures: {}` reports the same V08 twice.
+- Confirmed T-F1, T-F3 (P2): the same-line sort test has its errors on different lines; the rule-line assertion compares a value with itself (JD-001's line is 14).
+- Confirmed T-F7 (P2, partly): no test for `must_fail: []`; the reviewer's mutation is caught, a narrower one survives.
+- Confirmed T-F4 (P3): the JSON Schema test does not compare enum values with `schema.ts`; the order asked for key names only.
+- Open choices C-1 to C-8: all quotations exact; the reviewer finds the design silent on all but C-2 and agrees with each choice. C-8 (`against` without case folding) has an argument the other way (§4.5).
+- Follow-ups proposed: a, b (007-validate-fixes) and c, e, f, i (008-test-hardening).

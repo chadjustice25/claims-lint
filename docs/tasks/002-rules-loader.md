@@ -110,4 +110,9 @@ Merged 2026-11-18 as `134f400` (fast-forward). Attempt 1 passed the gate with th
 - The sandbox refused the `$(git rev-parse ...)` form of the gate command; the worker ran the same script by its literal path from the worktree's root. Later spawns give that path in the spawn prompt, not in the work order.
 
 ## Review
-Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.
+Reviewed 2026-11-18 by Gemini (`gemini-3.8-flash-high`, Antigravity CLI 1.5.9, Google pool) on `b5baa4f`, from `docs/reviews/m0-001-003_BRIEF.md`, run as three scoped passes (design, tests, open choices). Replies: `docs/reviews/m0-001-003_gemini-3.8-flash-high_{design,tests,choices}.md`. Each finding re-run and checked by mutation in `docs/reviews/m0-001-003_verification.md`.
+
+- Confirmed T-F2 (P2): the sort test (`tests/unit/load/load.test.ts:342-348`) compares the lines with a sorted copy of themselves on input the parser already emits in order; removing the sort in `load.ts` passes all 64 tests.
+- T-F8 (NSZ-01 tests assert only the message) is wrong: the mutation it names fails two sibling tests.
+- C-9 (dotted paths could collide on a key containing `.` or `[`) is substantive: hash-column names are keys under `source.hashes` and are configurable (§1.2).
+- Follow-up proposed: d (in 008-test-hardening).

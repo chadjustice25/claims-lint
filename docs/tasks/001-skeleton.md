@@ -119,4 +119,9 @@ Merged 2026-11-18 as `9f657cd` (fast-forward). Attempt 1 passed the gate with th
 - `npm audit`: 0 vulnerabilities in runtime dependencies; 5 high in development dependencies (`picomatch`, through the test toolchain). Not shipped; left for a later dependency override.
 
 ## Review
-Pending: review by another vendor (Gemini) on the merged commit, deferred by the maintainer on 2026-11-18 because both other vendors' pools were exhausted.
+Reviewed 2026-11-18 by Gemini (`gemini-3.8-flash-high`, Antigravity CLI 1.5.9, Google pool) on `b5baa4f`, from `docs/reviews/m0-001-003_BRIEF.md`, run as three scoped passes (design, tests, open choices). Replies: `docs/reviews/m0-001-003_gemini-3.8-flash-high_{design,tests,choices}.md`. Each finding re-run and checked by mutation in `docs/reviews/m0-001-003_verification.md`.
+
+- Confirmed T-F6 (P2): `tests/cli/skeleton.test.ts` reads only the last line of stdout, so a `--version` that prints extra lines before its result line passes (DESIGN.md §5.1: "prints one line").
+- Confirmed T-F5 (P3): the `process.on` fault listeners (`src/cli.ts:63-64`) can be deleted without a test failing; the fault switch throws synchronously inside the `try`. No asynchronous path exists yet.
+- Nothing found against DESIGN.md §5.1, §5.5, §5.6, §9.1 or §9.5; the reviewer ran every CLI case by hand.
+- Follow-ups proposed: h (in 008-test-hardening) and g (009-async-fault, held).
