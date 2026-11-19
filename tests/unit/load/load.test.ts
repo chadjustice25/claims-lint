@@ -339,12 +339,30 @@ describe("invalid YAML (V20)", () => {
     ]);
   });
 
-  it("sorts errors by line, then by code", () => {
-    const src = 'a: 1\na: 2\nb: "open\n';
-    const e = errs(load(src));
-    const lines = e.map((x) => x.line ?? 0);
-    expect([...lines].sort((x, y) => x - y)).toEqual(lines);
-    expect(e[0]).toEqual({ code: "V16", line: 2, message: 'duplicate key "a"' });
+  it("sorts errors by line when the parser reports them out of order", () => {
+    expect(errs(load("a: !nope 1\nb: 1\nb: 2\n"))).toEqual([
+      { code: "V20", line: 1, message: "invalid YAML: Unresolved tag: !nope" },
+      { code: "V16", line: 3, message: 'duplicate key "b"' },
+    ]);
+  });
+
+  it("sorts errors by line number, not as text", () => {
+    const src = "\na: !nope 1\n" + "\n".repeat(7) + "b: 1\nb: 2\n";
+    expect(errs(load(src))).toEqual([
+      { code: "V20", line: 2, message: "invalid YAML: Unresolved tag: !nope" },
+      { code: "V16", line: 11, message: 'duplicate key "b"' },
+    ]);
+  });
+
+  it("sorts errors on the same line by code", () => {
+    expect(errs(load('x: { a: "p" "q", c: 1, c: 2 }\n'))).toEqual([
+      { code: "V16", line: 1, message: 'duplicate key "c"' },
+      {
+        code: "V20",
+        line: 1,
+        message: "invalid YAML: Unexpected double-quoted-scalar at node end",
+      },
+    ]);
   });
 });
 

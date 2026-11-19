@@ -10,7 +10,7 @@ function run(args: string[], env: Record<string, string> = {}) {
     env: { ...process.env, ...env },
   });
   const lines = r.stdout.trimEnd().split("\n");
-  return { code: r.status, last: lines[lines.length - 1] ?? "", stderr: r.stderr };
+  return { code: r.status, stdout: r.stdout, last: lines[lines.length - 1] ?? "", stderr: r.stderr };
 }
 
 function expectCase(r: ReturnType<typeof run>, code: number, last: string): void {
@@ -24,7 +24,9 @@ describe("cli skeleton", () => {
   it("--version prints the package version", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
     expect(pkg.version).toBe("1.1.0");
-    expectCase(run(["--version"]), 0, `PASS claims-lint version: ${pkg.version}`);
+    const r = run(["--version"]);
+    expectCase(r, 0, `PASS claims-lint version: ${pkg.version}`);
+    expect(r.stdout).toBe("PASS claims-lint version: 1.1.0\n");
   });
 
   it("no arguments is an error", () => {
