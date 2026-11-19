@@ -375,7 +375,11 @@ export function validateRules(
         else bad(sl, `unknown selector "${s}"`);
       } else if (isObj(s)) {
         const keys = Object.keys(s);
-        if (keys.length === 1 && keys[0] === "section") {
+        if (has(s, "section")) {
+          const sm: M = { obj: s, path: `${path}[${i}]`, line: sl };
+          const errsBefore = errors.length;
+          checkKeys(sm, ALLOWED_KEYS.lines_section_selector, label);
+          if (errors.length > errsBefore) ok = false;
           const heading = s["section"];
           if (isNonBlank(heading)) out.push({ section: heading });
           else bad(sl, "section needs a non-empty heading");
