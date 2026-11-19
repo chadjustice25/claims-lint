@@ -346,6 +346,14 @@ describe("invalid YAML (V20)", () => {
     ]);
   });
 
+  it("sorts errors by line number, not as text", () => {
+    const src = "\na: !nope 1\n" + "\n".repeat(7) + "b: 1\nb: 2\n";
+    expect(errs(load(src))).toEqual([
+      { code: "V20", line: 2, message: "invalid YAML: Unresolved tag: !nope" },
+      { code: "V16", line: 11, message: 'duplicate key "b"' },
+    ]);
+  });
+
   it("sorts errors on the same line by code", () => {
     expect(errs(load('x: { a: "p" "q", c: 1, c: 2 }\n'))).toEqual([
       { code: "V16", line: 1, message: 'duplicate key "c"' },

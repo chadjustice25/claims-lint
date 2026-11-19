@@ -114,9 +114,53 @@ describe("duplicate allow id", () => {
 
   it("does not also report a duplicate that fails the prefix check", () => {
     const e = errs(DUP("JD-004-A1").replace(/id: JD-004-A1/g, "id: JD-009-A1"));
-    expect(e.map((x) => x[2])).toEqual([
-      'JD-004: invalid allow entry 1: id must start with "JD-004-"',
-      'JD-004: invalid allow entry 2: id must start with "JD-004-"',
+    expect(e).toEqual([
+      ["V13", 13, 'JD-004: invalid allow entry 1: id must start with "JD-004-"'],
+      ["V13", 17, 'JD-004: invalid allow entry 2: id must start with "JD-004-"'],
+    ]);
+  });
+});
+
+describe("duplicate and prefix errors sit at the id's own line", () => {
+  // The second entry puts "id" last, so its id is on a later line than the
+  // entry's "- " line.
+  const IDLAST = (id: string): string => `schema: claims-lint/v1
+rules:
+  - id: JD-004
+    type: forbid
+    severity: error
+    status: candidate
+    message: "m"
+    source:
+      kind: external
+      ref: "r"
+    terms: ["fluent"]
+    allow:
+      - id: JD-004-A1
+        terms: ["a"]
+        reason: "r"
+        fixture: "f"
+      - terms: ["b"]
+        reason: "r"
+        fixture: "f"
+        id: ${id}
+    fixtures:
+      must_fail:
+        - text: "Fluent."
+          reason: "JD-004 x"
+      must_pass:
+        - text: "Other."
+`;
+
+  it("duplicate id is reported at the id's line", () => {
+    expect(errs(IDLAST("JD-004-A1"))).toEqual([
+      ["V13", 20, 'JD-004: invalid allow entry 2: duplicate allow id "JD-004-A1"'],
+    ]);
+  });
+
+  it("wrong prefix is reported at the id's line", () => {
+    expect(errs(IDLAST("JD-009-A1"))).toEqual([
+      ["V13", 20, 'JD-004: invalid allow entry 2: id must start with "JD-004-"'],
     ]);
   });
 });
@@ -146,6 +190,23 @@ describe("V08 once per rule", () => {
       "      must_fail: []\n",
     );
     expect(errs(yaml)).toEqual([["V08", 13, V08]]);
+  });
+
+  it("two rules with empty fixtures give one error each, at their own lines", () => {
+    const rule = (id: string): string => `  - id: ${id}
+    type: forbid
+    severity: error
+    status: candidate
+    message: "m"
+    source: { kind: external, ref: "r" }
+    terms: ["a"]
+    fixtures: {}
+`;
+    const yaml = "schema: claims-lint/v1\nrules:\n" + rule("JD-001") + rule("JD-002");
+    expect(errs(yaml)).toEqual([
+      ["V08", 10, "JD-001: needs at least one must_fail and one must_pass fixture"],
+      ["V08", 18, "JD-002: needs at least one must_fail and one must_pass fixture"],
+    ]);
   });
 
   it("one empty list is still one error", () => {
@@ -195,6 +256,18 @@ describe("against follows the case setting", () => {
 
   it("uses simple folding, not lowercasing", () => {
     expect(run(rule("ς", "", "σ")).ok).toBe(true);
+  });
+
+  it("folds astral characters as whole code points", () => {
+    expect(run(rule("\u{10428}", "", '"\u{10400}"')).ok).toBe(true);
+  });
+
+  it("a near term of . does not match any character", () => {
+    expect(errs(rule("a", "", '"."'))).toEqual(V13("a", 14));
+  });
+
+  it("a near term of [ does not break the pattern", () => {
+    expect(errs(rule("]", "", '"["'))).toEqual(V13("]", 14));
   });
 
   it("uses simple folding, not full folding", () => {

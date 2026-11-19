@@ -9,7 +9,9 @@ import {
   CASE_MODES,
   EXPECTS,
   FORMATS,
+  LIMIT_PATTERN,
   RULE_ID_PATTERN,
+  SCHEMA_ID,
   SELECTOR_WORDS,
   SEVERITIES,
   STATUSES,
@@ -130,6 +132,12 @@ describe("valid files", () => {
     ]);
   });
 
+  it("records the line of a candidate rule", () => {
+    const r = run(BASE);
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.rules.rules.map((x) => [x.id, x.line])).toEqual([["JD-001", 3]]);
+  });
+
   it("defaults a missing window, near words, bare_upper_bound and ledger", () => {
     const yaml = `schema: claims-lint/v1
 defaults: { near_words: 5, require_window: segment }
@@ -161,6 +169,10 @@ rules:
     const r = run(yaml);
     if (!r.ok) throw new Error(JSON.stringify(r.errors));
     expect(r.counts).toEqual({ approved: 0, candidate: 0, retired: 2 });
+    expect(r.rules.rules.map((x) => [x.id, x.line])).toEqual([
+      ["AB-001", 4],
+      ["AB-002", 15],
+    ]);
     expect(r.rules.ledger).toEqual({ key_column: "Claim", hash_columns: ["Status", "Permitted", "Forbidden"] });
     const [a, b] = r.rules.rules;
     if (a?.type !== "require_with" || b?.type !== "ceiling") throw new Error("types");
@@ -283,6 +295,20 @@ rules:
   it("V08 no must_pass", () => {
     expect(errs(mutate(['      must_pass:\n        - text: "b"\n', "      must_pass: []\n"]))).toEqual([
       ["V08", 16, "JD-001: needs at least one must_fail and one must_pass fixture"],
+    ]);
+  });
+
+  it("V08 must_fail key absent", () => {
+    const from = "      must_fail:\n        - text: \"a\"\n          reason: 'JD-001 x'\n";
+    expect(errs(mutate([from, ""]))).toEqual([
+      ["V08", 13, "JD-001: needs at least one must_fail and one must_pass fixture"],
+    ]);
+  });
+
+  it("V08 must_pass key absent", () => {
+    const from = "      must_pass:\n        - text: \"b\"\n";
+    expect(errs(mutate([from, ""]))).toEqual([
+      ["V08", 13, "JD-001: needs at least one must_fail and one must_pass fixture"],
     ]);
   });
 
@@ -505,6 +531,24 @@ rules:
   });
 });
 
+describe("sort order, line before code", () => {
+  it("V04 on line 3 comes before V03 on line 4", () => {
+    expect(errs(mutate(["id: JD-001", "id: jd-1"], ["type: forbid", "type: nope"]))).toEqual([
+      ["V04", 3, 'malformed rule id "jd-1"'],
+      ["V03", 4, 'jd-1: invalid type "nope"'],
+    ]);
+  });
+
+  it("V05 on line 5 comes before V03 on line 11", () => {
+    expect(
+      errs(mutate(["    severity: error", "    terms: []"], ['    terms: ["a"]', "    severity: x"])),
+    ).toEqual([
+      ["V05", 5, 'JD-001: "terms" must be a non-empty list of terms'],
+      ["V03", 11, 'JD-001: invalid severity "x"'],
+    ]);
+  });
+});
+
 describe("features not in this version (DESIGN.md 0.2)", () => {
   it("regex is V05 with field regex", () => {
     expect(errs(mutate(['    terms: ["a"]\n', '    terms: ["a"]\n    regex: ["a+"]\n']))).toEqual([
@@ -574,6 +618,23 @@ describe("schema/rules.v1.json", () => {
     readFileSync(new URL("../../../schema/rules.v1.json", import.meta.url), "utf8"),
   ) as { $defs: Record<string, { properties?: Record<string, unknown> }> };
 
+  const ENUM_PATHS: string[] = [
+    "$defs.ceiling_rule.properties.bare_upper_bound",
+    "$defs.ceiling_rule.properties.case",
+    "$defs.defaults.properties.case",
+    "$defs.defaults.properties.require_window",
+    "$defs.forbid_rule.properties.case",
+    "$defs.known_limit.properties.expect",
+    "$defs.known_limit.properties.format",
+    "$defs.lines_selectors.items.oneOf.0",
+    "$defs.must_fail_fixture.properties.format",
+    "$defs.must_pass_fixture.properties.format",
+    "$defs.require_with_rule.properties.case",
+    "$defs.require_with_rule.properties.window",
+    "$defs.severity",
+    "$defs.status",
+  ];
+
   it("has the enum values schema.ts exports, wherever an enum appears", () => {
     const found: [string, string[]][] = [];
     const walk = (node: unknown, path: string[]): void => {
@@ -602,12 +663,35 @@ describe("schema/rules.v1.json", () => {
         default: return undefined;
       }
     };
-    expect(found.length).toBeGreaterThan(10);
+    expect(found.map(([path]) => path).sort()).toEqual(ENUM_PATHS);
     for (const [path, values] of found) {
       const want = expected(path);
       expect(want, `no constant for the enum at ${path}`).toBeDefined();
       expect([...values].sort(), path).toEqual([...want!].sort());
     }
+  });
+
+  it("has no object that holds both an enum and a const", () => {
+    const both: string[] = [];
+    const walk = (node: unknown, path: string[]): void => {
+      if (Array.isArray(node)) {
+        node.forEach((v, i) => walk(v, [...path, String(i)]));
+      } else if (typeof node === "object" && node !== null) {
+        if ("enum" in node && "const" in node) both.push(path.join("."));
+        for (const [k, v] of Object.entries(node)) walk(v, [...path, k]);
+      }
+    };
+    walk(schema, []);
+    expect(both).toEqual([]);
+  });
+
+  it("has the schema id and the limit pattern schema.ts exports", () => {
+    const def = schema.$defs as unknown as {
+      top: { properties: { schema: { const: string } } };
+      known_limit: { properties: { limit: { pattern: string } } };
+    };
+    expect(def.top.properties.schema.const).toBe(SCHEMA_ID);
+    expect(def.known_limit.properties.limit.pattern).toBe(LIMIT_PATTERN.source);
   });
 
   it("has the rule id pattern schema.ts exports", () => {
