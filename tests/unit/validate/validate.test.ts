@@ -613,6 +613,141 @@ rules:
   });
 });
 
+describe("second review: aliases, dates, fixture lists, rule lines", () => {
+  // Two approved rules; each takes the text after `approved:` and the terms.
+  const two = (a1: string, a2: string, t1 = '["a"]', t2 = '["a"]'): string => {
+    const rule = (id: string, a: string, t: string): string => `  - id: ${id}
+    type: forbid
+    severity: error
+    status: approved
+    message: "m"
+    source:
+      kind: external
+      ref: "r"
+    approved: ${a}
+    terms: ${t}
+    fixtures:
+      must_fail:
+        - text: "a"
+          reason: '${id} x'
+      must_pass:
+        - text: "b"
+`;
+    return "schema: claims-lint/v1\nrules:\n" + rule("JD-001", a1, t1) + rule("JD-002", a2, t2);
+  };
+  const BAD_DATE = 'approved.date must be "YYYY-MM-DD"';
+  const OK_APPROVED = '{ by: "J", date: "2026-01-05" }';
+
+  it("accepts an approved mapping that an alias repeats", () => {
+    const r = run(two('&ap { by: "Jane Doe", date: "2026-01-05" }', "*ap"));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.counts).toEqual({ approved: 2, candidate: 0, retired: 0 });
+  });
+
+  it("accepts a date that an alias repeats", () => {
+    const r = run(two('{ by: "J", date: &d "2026-01-05" }', '{ by: "J", date: *d }'));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.counts).toEqual({ approved: 2, candidate: 0, retired: 0 });
+  });
+
+  it("reports an unquoted anchored date at its line and at the alias's line", () => {
+    expect(errs(two('&ap { by: "Jane Doe", date: 2026-01-05 }', "*ap"))).toEqual([
+      ["V17", 11, `JD-001: ${BAD_DATE}`],
+      ["V17", 27, `JD-002: ${BAD_DATE}`],
+    ]);
+  });
+
+  it("reports a blank term in an aliased list at both lines", () => {
+    expect(errs(two(OK_APPROVED, OK_APPROVED, '&t ["a", ""]', "*t"))).toEqual([
+      ["V06", 12, 'JD-001: pattern "" can match empty text'],
+      ["V06", 28, 'JD-002: pattern "" can match empty text'],
+    ]);
+  });
+
+  it("reports a rules list that contains itself as a malformed id", () => {
+    expect(errs("schema: claims-lint/v1\nrules: &r\n  - *r\n")).toEqual([
+      ["V04", 3, 'malformed rule id ""'],
+    ]);
+  });
+
+  it("accepts a date before the year 0100 and rejects an impossible one", () => {
+    const withDate = (d: string): string =>
+      mutate(
+        ["status: candidate", "status: approved"],
+        ["    terms:", `    approved: { by: "J", date: "${d}" }\n    terms:`],
+      );
+    expect(run(withDate("0099-06-15")).ok).toBe(true);
+    expect(errs(withDate("0099-02-30"))).toEqual([["V17", 11, `JD-001: ${BAD_DATE}`]]);
+  });
+
+  it("reports V08 then V15 when must_pass is missing", () => {
+    const yaml = BASE.replace(
+      /    fixtures:\n[\s\S]*$/,
+      "    fixtures:\n      must_fail: [{text: a, reason: JD-002 x}]\n",
+    );
+    expect(errs(yaml)).toEqual([
+      ["V08", 13, "JD-001: needs at least one must_fail and one must_pass fixture"],
+      ["V15", 13, "JD-001: fixture reason belongs to another rule"],
+    ]);
+  });
+
+  it("reports a missing must_fail at the fixtures value's line", () => {
+    const yaml = BASE.replace(
+      /    fixtures:\n[\s\S]*$/,
+      "    fixtures: {\n      must_pass: [{text: b}]\n    }\n",
+    );
+    expect(errs(yaml)).toEqual([
+      ["V08", 12, "JD-001: needs at least one must_fail and one must_pass fixture"],
+    ]);
+  });
+
+  it("keeps two errors of one code in line order", () => {
+    expect(errs(mutate(["    type: forbid\n    severity: error", "    severity: x\n    type: x"]))).toEqual([
+      ["V03", 4, 'JD-001: invalid severity "x"'],
+      ["V03", 5, 'JD-001: invalid type "x"'],
+    ]);
+  });
+
+  describe("rule lines for rules that are not approved", () => {
+    const rule = (id: string, kind: string, status: string): string => {
+      const body: Record<string, string> = {
+        forbid: '    terms: ["a"]\n',
+        require_with: '    when: ["a"]\n    with: [["b"]]\n',
+        ceiling: '    nouns: ["n"]\n    max: 0.5\n    near: { terms: ["x"], words: 3 }\n',
+      };
+      return `  - id: ${id}
+    type: ${kind}
+    severity: error
+    status: ${status}
+    message: "m"
+    source: { kind: external, ref: "r" }
+${body[kind]}    fixtures:
+      must_fail: [{ text: "a", reason: "${id} x" }]
+      must_pass: [{ text: "b" }]
+`;
+    };
+    for (const status of ["candidate", "retired"]) {
+      it(`keeps the line of each ${status} rule`, () => {
+        const yaml =
+          "schema: claims-lint/v1\nrules:\n" +
+          rule("AB-001", "forbid", status) +
+          rule("AB-002", "require_with", status) +
+          rule("AB-003", "ceiling", status);
+        const lines = yaml
+          .split("\n")
+          .flatMap((l, i) => (l.startsWith("  - id:") ? [i + 1] : []));
+        const r = run(yaml);
+        if (!r.ok) throw new Error(JSON.stringify(r.errors));
+        expect(r.rules.rules.map((x) => [x.id, x.type, x.line])).toEqual([
+          ["AB-001", "forbid", lines[0]],
+          ["AB-002", "require_with", lines[1]],
+          ["AB-003", "ceiling", lines[2]],
+        ]);
+      });
+    }
+  });
+});
+
 describe("schema/rules.v1.json", () => {
   const schema = JSON.parse(
     readFileSync(new URL("../../../schema/rules.v1.json", import.meta.url), "utf8"),
@@ -642,8 +777,10 @@ describe("schema/rules.v1.json", () => {
         node.forEach((v, i) => walk(v, [...path, String(i)]));
       } else if (typeof node === "object" && node !== null) {
         for (const [k, v] of Object.entries(node)) {
-          if (k === "enum" && Array.isArray(v)) found.push([path.join("."), v as string[]]);
-          else walk(v, [...path, k]);
+          if (k === "enum") {
+            expect(Array.isArray(v), `enum at ${path.join(".")} is a list`).toBe(true);
+            found.push([path.join("."), v as string[]]);
+          } else walk(v, [...path, k]);
         }
       }
     };
@@ -669,6 +806,11 @@ describe("schema/rules.v1.json", () => {
       expect(want, `no constant for the enum at ${path}`).toBeDefined();
       expect([...values].sort(), path).toEqual([...want!].sort());
     }
+  });
+
+  it("defines severity and status as exactly their enum", () => {
+    expect(schema.$defs["severity"]).toEqual({ enum: [...SEVERITIES] });
+    expect(schema.$defs["status"]).toEqual({ enum: [...STATUSES] });
   });
 
   it("has no object that holds both an enum and a const", () => {

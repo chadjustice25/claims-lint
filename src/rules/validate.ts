@@ -91,7 +91,9 @@ function validDate(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m === null) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const t = new Date(Date.UTC(y, mo - 1, d));
+  // Date.UTC reads years 0 to 99 as 1900 to 1999; setUTCFullYear does not.
+  const t = new Date(0);
+  t.setUTCFullYear(y, mo - 1, d);
   return (
     t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d
   );
@@ -382,7 +384,12 @@ export function validateRules(
           if (errors.length > errsBefore) ok = false;
           const heading = s["section"];
           if (isNonBlank(heading)) out.push({ section: heading });
-          else bad(sl, "section needs a non-empty heading");
+          else {
+            bad(
+              valueLine(`${path}[${i}].section`, sl),
+              "section needs a non-empty heading",
+            );
+          }
         } else {
           bad(sl, `unknown selector "${keys.length === 0 ? "{}" : keys.join(", ")}"`);
         }

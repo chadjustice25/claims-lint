@@ -354,6 +354,14 @@ describe("invalid YAML (V20)", () => {
     ]);
   });
 
+  it("sorts two-digit and three-digit line numbers as numbers", () => {
+    const src = "\n".repeat(10) + "a: !nope 1\n" + "\n".repeat(87) + "b: 1\nb: 2\n";
+    expect(errs(load(src))).toEqual([
+      { code: "V20", line: 11, message: "invalid YAML: Unresolved tag: !nope" },
+      { code: "V16", line: 100, message: 'duplicate key "b"' },
+    ]);
+  });
+
   it("sorts errors on the same line by code", () => {
     expect(errs(load('x: { a: "p" "q", c: 1, c: 2 }\n'))).toEqual([
       { code: "V16", line: 1, message: 'duplicate key "c"' },
@@ -424,6 +432,37 @@ describe("unreadable files (NSZ-01)", () => {
     expect(errs(loadRulesFile(sub))[0]?.message).toBe(
       `cannot read rules file "${sub}": is a directory`,
     );
+  });
+});
+
+describe("aliases", () => {
+  const FILE = `schema: claims-lint/v1
+rules:
+  - id: JD-001
+    approved: &ap { by: "Jane Doe", date: "2026-01-05" }
+  - id: JD-002
+    approved: *ap
+`;
+
+  it("records every node under the alias at the alias's line", () => {
+    const r = ok(load(FILE));
+    expect(r.nodes.get("rules[1].approved")).toEqual({ line: 6 });
+    expect(r.nodes.get("rules[1].approved.by")).toEqual({ line: 6, style: "quoted" });
+    expect(r.nodes.get("rules[1].approved.date")).toEqual({ line: 6, style: "quoted" });
+    expect(r.keyLines.get("rules[1].approved.date")).toBe(6);
+    expect(r.nodes.get("rules[0].approved.date")).toEqual({ line: 4, style: "quoted" });
+  });
+
+  it("keeps each scalar's own style", () => {
+    const r = ok(load("a: &x { p: 1, q: 'z' }\nb: *x\n"));
+    expect(r.nodes.get("b.p")).toEqual({ line: 2, style: "plain" });
+    expect(r.nodes.get("b.q")).toEqual({ line: 2, style: "quoted" });
+  });
+
+  it("ends on a file that refers to itself", () => {
+    const r = ok(load("a: &r\n  - *r\n"));
+    expect(r.nodes.get("a[0]")).toEqual({ line: 2 });
+    expect(r.nodes.has("a[0][0]")).toBe(false);
   });
 });
 

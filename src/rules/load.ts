@@ -208,32 +208,66 @@ export function loadRulesFile(path: string): LoadResult {
   const nodes = new Map<string, NodeInfo>();
   const keyLines = new Map<string, number>();
 
-  const walk = (node: unknown, p: string, fallbackLine: number): void => {
+  // `forced` is the line of the alias we are inside: every node an alias names
+  // reports that line. `open` holds the collections being walked, so an alias
+  // is never followed into a node it is already inside.
+  const open = new Set<unknown>();
+  const walk = (
+    node: unknown,
+    p: string,
+    fallbackLine: number,
+    forced?: number,
+  ): void => {
     let line = fallbackLine;
     if (isScalar(node) || isMap(node) || isSeq(node) || isAlias(node)) {
       const start = node.range?.[0];
       if (start !== undefined) line = lineAt(start);
     }
+    if (forced !== undefined) line = forced;
+    if (isAlias(node)) {
+      nodes.set(p, { line });
+      const target = node.resolve(doc);
+      if (target !== undefined && !open.has(target)) {
+        walkInto(target, p, line, line);
+      }
+      return;
+    }
+    walkInto(node, p, line, forced);
+  };
+  const walkInto = (
+    node: unknown,
+    p: string,
+    line: number,
+    forced?: number,
+  ): void => {
     if (isScalar(node)) {
       const style = node.type === undefined ? undefined : SCALAR_STYLES[node.type];
       nodes.set(p, style === undefined ? { line } : { line, style });
-    } else {
-      nodes.set(p, { line });
+      return;
     }
+    nodes.set(p, { line });
     if (isMap(node)) {
+      open.add(node);
       for (const pair of node.items) {
         const key = pair.key;
         const keyName = isScalar(key) ? String(key.value) : String(key);
         const childPath = p === "" ? keyName : `${p}.${keyName}`;
         const keyLine =
-          isScalar(key) && key.range ? lineAt(key.range[0]) : line;
+          forced !== undefined
+            ? forced
+            : isScalar(key) && key.range
+              ? lineAt(key.range[0])
+              : line;
         keyLines.set(childPath, keyLine);
-        walk(pair.value, childPath, keyLine);
+        walk(pair.value, childPath, keyLine, forced);
       }
+      open.delete(node);
     } else if (isSeq(node)) {
+      open.add(node);
       node.items.forEach((item, i) => {
-        walk(item, `${p}[${i}]`, line);
+        walk(item, `${p}[${i}]`, line, forced);
       });
+      open.delete(node);
     }
   };
   walk(doc.contents, "", 1);

@@ -82,6 +82,41 @@ describe("lines selector mappings", () => {
   });
 
   it("accepts a valid section selector", () => {
-    expect(errs(withSelectors('- { section: "References" }'))).toEqual([]);
+    const r = run(withSelectors('- { section: "References" }'));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const rule = r.rules.rules[0];
+    if (rule?.type !== "forbid") throw new Error("expected a forbid rule");
+    expect(rule.lines).toEqual({ only: [{ section: "References" }] });
+  });
+
+  it("reports an extra key before and after section, under skip", () => {
+    const yaml = withSelectors("- dated", '- { x: 1, section: "a", y: 2 }').replace(
+      "      only:",
+      "      skip:",
+    );
+    expect(errs(yaml)).toEqual([
+      ["V02", 15, 'unknown key "x" in JD-001'],
+      ["V02", 15, 'unknown key "y" in JD-001'],
+    ]);
+  });
+
+  it("names every key of a mapping without section", () => {
+    expect(errs(withSelectors("- { x: a, y: b }"))).toEqual([
+      ["V19", 14, 'JD-001: invalid lines filter: unknown selector "x, y"'],
+    ]);
+  });
+
+  it("rejects a numeric heading", () => {
+    expect(errs(withSelectors("- { section: 5 }"))).toEqual([
+      ["V19", 14, "JD-001: invalid lines filter: section needs a non-empty heading"],
+    ]);
+  });
+
+  it("reports an empty heading at the heading's own line", () => {
+    expect(errs(withSelectors("- x: 1", "  section:", "    [a]"))).toEqual([
+      ["V02", 14, 'unknown key "x" in JD-001'],
+      ["V19", 16, "JD-001: invalid lines filter: section needs a non-empty heading"],
+    ]);
   });
 });

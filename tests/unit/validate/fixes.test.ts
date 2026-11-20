@@ -165,6 +165,50 @@ rules:
   });
 });
 
+describe("an allow id on the line after its key", () => {
+  // The key `id:` is on line 20, its value on line 21.
+  const SPLIT = (id: string): string => `schema: claims-lint/v1
+rules:
+  - id: JD-004
+    type: forbid
+    severity: error
+    status: candidate
+    message: "m"
+    source:
+      kind: external
+      ref: "r"
+    terms: ["fluent"]
+    allow:
+      - id: JD-004-A1
+        terms: ["a"]
+        reason: "r"
+        fixture: "f"
+      - terms: ["b"]
+        reason: "r"
+        fixture: "f"
+        id:
+          ${id}
+    fixtures:
+      must_fail:
+        - text: "Fluent."
+          reason: "JD-004 x"
+      must_pass:
+        - text: "Other."
+`;
+
+  it("reports a duplicate id at the value's line", () => {
+    expect(errs(SPLIT("JD-004-A1"))).toEqual([
+      ["V13", 21, 'JD-004: invalid allow entry 2: duplicate allow id "JD-004-A1"'],
+    ]);
+  });
+
+  it("reports a wrong prefix at the value's line", () => {
+    expect(errs(SPLIT("JD-009-A1"))).toEqual([
+      ["V13", 21, 'JD-004: invalid allow entry 2: id must start with "JD-004-"'],
+    ]);
+  });
+});
+
 describe("V08 once per rule", () => {
   const V08 = "JD-001: needs at least one must_fail and one must_pass fixture";
 
@@ -238,6 +282,11 @@ describe("against follows the case setting", () => {
       if (rl?.type !== "forbid") throw new Error("expected a forbid rule");
       expect(rl.allow[0]?.against).toEqual(["spanish"]);
     }
+  });
+
+  it("a prefix of a near term is not a match, in either direction", () => {
+    expect(errs(rule("ab", "", "a"))).toEqual(V13("ab", 14));
+    expect(errs(rule("a", "", "ab"))).toEqual(V13("a", 14));
   });
 
   it("a sensitive rule needs the exact spelling", () => {
