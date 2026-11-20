@@ -64,6 +64,8 @@ Built-in knowledge is limited to text mechanics: Unicode normalisation (§4.2), 
 - Duplicate keys in any mapping are an error, not "last one wins" (V16; T-ADV-08).
 - Unknown keys are an error, so a typo such as `ledger_rwo` cannot silently disable a field (V02).
 - The file is UTF-8. A BOM is accepted and ignored.
+- Anchors and aliases are allowed. An alias (`*name`) is validated as if the value it names were written where the alias stands, and an error inside that value is reported at the alias's line. A merge key (`<<`) is not part of the core schema, so it is an unknown key (V02).
+- Numbers are read as double-precision values. Digits beyond that precision are not seen: `1.0000000000000001` is read as `1`.
 
 ### 1.2 Top level
 
@@ -154,18 +156,20 @@ Every `allow` entry carries one `fixture` string of its own (§3).
 | V19 | `lines` with both `only` and `skip`, an unknown selector, or `section` with an empty heading | `<id>: invalid lines filter: <detail>` |
 | V20 | the file is not valid YAML 1.2 (a syntax error, a tab used for indentation, an unclosed quote) | `invalid YAML: <the parser's message>` |
 
-V-codes V01 to V17, V19 and V20 check the file's shape only. Every error is reported, sorted by line, then by code; errors that share both a line and a code stay in the order the validator found them. `FILE:LINE` is the line of the offending key or value. They check that each hash is present; whether a hash is current is `drift`'s job (§7).
+V-codes V01 to V17, V19 and V20 check the file's shape only. Every error is reported, sorted by line, then by code; errors that share both a line and a code stay in the order the validator found them. `FILE:LINE` is the line of the offending key or value. A part that is itself invalid is not checked further, and neither is anything that depends on it: `lines` with both `only` and `skip` reports that and not what the two lists hold, and a `near` with a bad `words` leaves `against` unchecked. So one run shows every error it can judge, and a second run may show more. They check that each hash is present; whether a hash is current is `drift`'s job (§7).
 
 Cases the table leaves open are decided as follows:
 
-- **A missing or blank required string.** A rule without `message` or `source`, a `ledger_row` source without `row`, an `external` source without `ref`, a fixture without `text` and a must_fail fixture without `reason` are each V03, with the key's own name as `<field>` and an empty value: `<id>: invalid message ""`, `<id>: invalid row ""`. The line is the line where the mapping that lacks the key starts. A value that is present but blank, or not a string, is V03 too, printed as written, at the value's line. A missing `type`, `severity` or `status` is reported the same way.
+- **A missing or blank required string.** A rule without `message` or `source`, a `ledger_row` source without `row`, an `external` source without `ref`, a fixture without `text` and a must_fail fixture without `reason` are each V03, with the key's own name as `<field>` and an empty value: `<id>: invalid message ""`, `<id>: invalid row ""`. The line is the line where the mapping that lacks the key starts. A value that is present but blank, or not a string, is V03 too, at the value's line. The message prints the value as YAML reads it, not as the file spells it: `0x10` prints as `16`, `~` as `null`, and a list or mapping as JSON. A missing `type`, `severity` or `status` is reported the same way.
 - **V02's label.** An unknown key inside `ledger` or `defaults` is `in top level`. An unknown key anywhere inside a rule, at any depth, is `in <that rule's id>`. That includes a second key beside `section` in a `lines` selector: `{ section: "References", x: 1 }` is V02 for `x`. A selector mapping with no `section` key is not a known mapping at all, and is V19 `unknown selector` (below).
 - **V13's `<n>`** is the entry's position in the rule's `allow` list, counting from 1.
 - **A `ceiling` rule without `max`** is V14, `<id>: max out of range`, at the rule's line.
-- **A fixture's `count`** must be a whole number from 1 to 9007199254740991, the largest whole number a rules file can state exactly. Anything else is V14, `<id>: count out of range`.
+- **A fixture's `count`** must be a whole number from 1 to 9007199254740991, the largest whole number that is read without any loss of exactness. Anything else is V14, `<id>: count out of range`.
 - **`approved` without `by`**, or with a blank `by`, is V10, `<id>: approved rule lacks "approved"`.
 - **`near` without `terms`**, or with an empty list, is V05 with the field written `near.terms`: `<id>: "near.terms" must be a non-empty list of terms`.
 - **`against` follows the rule's case setting** (§4.5). On a case-insensitive rule, `against: ["spanish"]` names the `near` term `Spanish`. On a `case: sensitive` rule the two must be spelled the same, and a difference in case is V13.
+- **`regex` under `source.hashes`.** A `regex` key is V05 wherever a rule's own keys are checked. The keys under `source.hashes` are column names: one that `ledger.hash_columns` does not list is V02 whatever it is called, and a listed column may be called `regex`.
+- **V15's "names a different rule"** means that the reason's first word, up to the first space, is a rule id other than the rule's own. `JD-002 forbidden term "x"` in a `JD-001` fixture is V15; `JD-002: x` is not, because its first word ends in a colon.
 
 The `<detail>` of V13 and V19 is always one of these phrases:
 
@@ -175,7 +179,7 @@ The `<detail>` of V13 and V19 is always one of these phrases:
 | V13 | an entry is not a mapping | `must be a mapping` |
 | V13 | `id`, `reason` or `fixture` is missing, blank or not a string, or `terms` is missing, not a list or an empty list | `missing "<key>"` |
 | V13 | the id is not the rule id, a `-` and at least one more character | `id must start with "<rule id>-"` |
-| V13 | the id repeats the id of an earlier entry of the same rule (reported on the later entry, at its id) | `duplicate allow id "<allow id>"` |
+| V13 | the id repeats the id of an earlier entry of the same rule (reported on the later entry, at its id). An id that fails the prefix check gets that error only and is not compared for repeats | `duplicate allow id "<allow id>"` |
 | V13 | a term that is not a string | `"terms" must be a list of strings` |
 | V13 | `against` on a rule without `near` | `"against" needs a rule with "near"` |
 | V13 | `against` is not a non-empty list of strings | `"against" must be a non-empty list of terms` |
@@ -185,10 +189,10 @@ The `<detail>` of V13 and V19 is always one of these phrases:
 | V19 | both `only` and `skip` | `both "only" and "skip"` |
 | V19 | neither `only` nor `skip` | `needs "only" or "skip"` |
 | V19 | `only` or `skip` is not a non-empty list | `"<only or skip>" must be a non-empty list of selectors` |
-| V19 | a selector other than `dated`, `top_block` or a mapping with a `section` key (§2.5) | `unknown selector "<selector>"`, where `<selector>` is the value as written or, for a mapping, its keys joined by `, ` (`{}` when it has none) |
+| V19 | a selector other than `dated`, `top_block` or a mapping with a `section` key (§2.5) | `unknown selector "<selector>"`, where `<selector>` is the value as YAML reads it (`0x10` prints as `16`, a list as JSON) or, for a mapping, its keys joined by `, ` (`{}` when it has none) |
 | V19 | `section` with a heading that is blank or not a string | `section needs a non-empty heading` |
 
-Known limit: the loader finds each node's line by a dotted path (`rules[0].source.hashes.Status`), so a mapping key that itself contains `.` or `[` could give two nodes the same path, and an error on one would be reported at the other's line. No key the schema names contains either character. The keys a rules file chooses freely are the hash-column names under `source.hashes` (§1.2), so the limit is reachable only through a column named with `.` or `[`.
+Known limit: the loader finds each node's line by a dotted path (`rules[0].source.hashes.Status`), so a mapping key that itself contains `.` or `[` could give two nodes the same path, and an error on one would be reported at the other's line. No key the schema names contains either character, so a valid file reaches the limit only through a hash column named with `.` or `[` (§1.2). An invalid file can reach it through any key it writes: an unknown key `x.y` beside a key `x` that holds a mapping with a key `y` is reported at that inner `y`'s line.
 
 ### 1.8 Worked example: the fictional ledger "Jane Doe"
 

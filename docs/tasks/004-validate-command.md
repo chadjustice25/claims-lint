@@ -50,7 +50,7 @@
 
 **Held** since 2026-11-18 by the maintainer, until the maintainer releases it, on or before Saturday 21 November 2026. Do not route it before then.
 
-**Runs after 007 and 010.** Do not route it until work orders 007 and 010 are merged: this order prints the validation errors that they correct.
+**Runs after 007, 010 and 011.** Do not route it until work orders 007, 010 and 011 are merged: this order prints the validation errors that they correct.
 
 ## Goal
 Add the `validate` command to the CLI, and the two shell scripts every later milestone uses to prove the tool's exit codes and result lines: `scripts/expect.sh` runs one case, `scripts/expect-all.sh` runs every case in a folder. Then add one invalid rules file per active V-code under `tests/invalid/`, each with the exact last line it must produce, so `scripts/expect-all.sh tests/invalid` shows the validator rejecting each defect for the right reason.
@@ -97,11 +97,12 @@ Nothing else.
 - `scripts/expect-all.sh` needs `dist/cli.js`; the vitest global setup builds it before the suite, so the tests can call the script directly.
 - "1 directories" is the fixed plural form, kept simple so the result line is one template.
 - If `validateRules` or `loadRulesFile` disagrees with DESIGN.md §1.7 for some case, do not change them: write the `.expected` file to the design, let that case fail, and report the disagreement.
+- Your sandbox has no network. `npm ci --offline --no-audit` installs from the local package cache, and this order adds no dependency. If the install reports a missing package, stop and say so; do not try another way to fetch it. The dependency audit is run outside the worker's sandbox, before the merge.
 - The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
 - Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
 
 ## Done when
-- [ ] `npm ci` exits 0 and `npm run check` exits 0.
+- [ ] `npm ci --offline --no-audit` exits 0 and `npm run check` exits 0.
 - [ ] `npm run build && node dist/cli.js validate --rules tests/invalid/V01.yaml; echo "exit $?"` prints the V01 line twice (error line, then result line) and `exit 3`.
 - [ ] `scripts/expect-all.sh tests/invalid` exits 0 and its last line is `PASS expect-all: 16 cases in 1 directories`.
 - [ ] From your worktree's root (the gate checks the current directory), run the gate script that lives in the main checkout: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/checks/npm-check.sh"`. It prints `PASS npm-check: ...` and exits 0.
