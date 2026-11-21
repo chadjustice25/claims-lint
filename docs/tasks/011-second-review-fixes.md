@@ -1,5 +1,5 @@
 # 011-second-review-fixes (milestone M0, fixes from the review of 010 and of 008's fix round)
-**Status:** open · **Branch:** `task/011-second-review-fixes`
+**Status:** merged · **Branch:** `task/011-second-review-fixes`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "011-second-review-fixes",
  "family": "code",
  "task_type": "validator",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/011-second-review-fixes",
  "owns": [
   "src/rules/load.ts",
@@ -151,7 +151,16 @@ Tests only, in the files named:
 - Keeping exact digits of numbers, and paths that cannot collide: both are recorded in DESIGN.md as limits.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-11-21 as `f930be2` (fast-forward). Attempt 1, on 2026-11-19, passed the gate with the ownership check on: `PASS npm-check: type check clean, 125 tests passed in 5 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 137,463 tokens, 53 tool calls, about 4.2 minutes. Merged = first gate-passed commit: yes.
+
+- Aliases: the loader's `walk` follows an alias and records the value it names under the alias's path, each scalar with its own style, every line the alias's line. It does not follow an alias into a value it is already inside. The reviewer's A-F2 script, run unchanged, now reports both files valid.
+- The heading's line: `section needs a non-empty heading` is reported at the `section` value's line. The reviewer's A-F3 script now prints V19 at line 45, where the value is.
+- Early dates: `validDate` uses `setUTCFullYear`. The reviewer's A-F10 script now accepts `0099-06-15`.
+- Checked after the gate, in throwaway copies: with `main`'s two source files, 6 of the new tests fail and no other; all seventeen of the reviewer's wrong changes (S1 to S17) fail the suite, the eight in `selectorsAt` through the reviewer's own helper; the unchanged copy passes 125 of 125.
+- Two of the alias tests (the unquoted aliased date, the aliased blank term) pass on the old code too, because it happened to report the same lines. They pin the behaviour without proving the fix; the other four alias tests prove it.
+- Install and audit: the worker ran `npm ci --offline --no-audit`, exit 0. `npm audit`, run outside the worker's sandbox on the same lockfile on 2026-11-19, exited 0 with "found 0 vulnerabilities", with and without development dependencies.
+- Accepted and not fixed, as the order says: B-F1, B-F4 and B-F12 of the review.
+- Not yet reviewed by anyone outside the vendor that wrote it.
 
 ## Review
 *Filled in by the lead.*
