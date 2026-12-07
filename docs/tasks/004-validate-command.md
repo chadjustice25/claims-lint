@@ -48,8 +48,6 @@
 }
 ```
 
-**Held** since 2026-11-18 by the maintainer, until the maintainer releases it, on or before Saturday 21 November 2026. Do not route it before then.
-
 **Runs after 007, 010 and 011.** Do not route it until work orders 007, 010 and 011 are merged: this order prints the validation errors that they correct.
 
 ## Goal
