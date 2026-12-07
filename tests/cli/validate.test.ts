@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // The DESIGN.md 1.8 rules file (Jane Doe, invented), with its hash placeholders.
@@ -164,8 +164,10 @@ rules:
         - text: "I rebuilt the reporting stack with two colleagues."
 `;
 
-function run(args: string[]) {
-  const r = spawnSync("node", ["dist/cli.js", ...args], { encoding: "utf8" });
+const CLI = resolve("dist/cli.js");
+
+function run(args: string[], cwd?: string) {
+  const r = spawnSync("node", [CLI, ...args], { encoding: "utf8", ...(cwd === undefined ? {} : { cwd }) });
   const lines = r.stdout.trimEnd().split("\n");
   return { code: r.status, lines, last: lines[lines.length - 1] ?? "", stderr: r.stderr };
 }
@@ -229,5 +231,87 @@ describe("validate command", () => {
     expect(r.lines).toEqual(['ERROR claims-lint: unknown flag "--bogus"']);
     expect(r.code).toBe(3);
     expect(r.stderr).toBe("");
+  });
+
+  it("version with a further word is an error, never a PASS", () => {
+    for (const [args, line] of [
+      [["--version", "--bogus"], 'ERROR claims-lint: unknown flag "--bogus"'],
+      [["--version", "x"], 'ERROR claims-lint: unexpected argument "x"'],
+      [["--version", "x", "--bogus"], 'ERROR claims-lint: unexpected argument "x"'],
+    ] as const) {
+      const r = run([...args]);
+      expect(r.lines).toEqual([line]);
+      expect(r.code).toBe(3);
+      expect(r.stderr).toBe("");
+    }
+  });
+
+  it("a line break in a value stays one escaped line", () => {
+    const path = join(dir, "multiline.yaml");
+    writeFileSync(path, "schema: |-\n  a\n  b\nrules: []\n");
+    const r = run(["validate", "--rules", path]);
+    const first = `${path}:1: unsupported schema "a\\nb"; expected "claims-lint/v1"`;
+    expect(r.lines).toEqual([first, `${path}:4: no rules in file`, `ERROR claims-lint: ${first} (+1 more error)`]);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toBe("");
+  });
+
+  it("control characters in a path are escaped, so the result stays the last line", () => {
+    const cases: [string, string][] = [
+      ["a\nb.yaml", "a\\nb.yaml"],
+      ["a\rb.yaml", "a\\rb.yaml"],
+      ["a\tb\u0001c.yaml", "a\\tb\\x01c.yaml"],
+      ["back\\slash.yaml", "back\\slash.yaml"],
+    ];
+    for (const [name, shown] of cases) {
+      const path = join(dir, name);
+      writeFileSync(path, "schema: claims-lint/v1\nrules: []\n");
+      const printed = `${dir}/${shown}`;
+      const r = run(["validate", "--rules", path]);
+      expect(r.lines).toEqual([
+        `${printed}:2: no rules in file`,
+        `ERROR claims-lint: ${printed}:2: no rules in file`,
+      ]);
+      expect(r.code).toBe(3);
+      expect(r.stderr).toBe("");
+    }
+  });
+
+  it("--rules takes the next word as the file, whatever it starts with", () => {
+    const sub = join(dir, "dash");
+    mkdirSync(sub);
+    writeFileSync(join(sub, "--x"), JANE_DOE);
+    const r = run(["validate", "--rules", "--x"], sub);
+    expect(r.lines).toEqual([
+      "PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)",
+    ]);
+    expect(r.code).toBe(0);
+    const missing = run(["validate", "--rules", "--bogus"], sub);
+    expect(missing.lines).toEqual([
+      'cannot read rules file "--bogus": not found',
+      'ERROR claims-lint: cannot read rules file "--bogus": not found',
+    ]);
+    expect(missing.code).toBe(3);
+  });
+
+  it("validate reads its arguments left to right and the first problem wins", () => {
+    const table: [string[], string][] = [
+      [["--rules", ""], "ERROR claims-lint: validate needs --rules FILE"],
+      [["--rules", "a", "--rules", "b"], "ERROR claims-lint: validate takes one --rules FILE"],
+      [["--rules", "a", "--rules"], "ERROR claims-lint: validate takes one --rules FILE"],
+      [["--rules", "--rules", "x"], 'ERROR claims-lint: unexpected argument "x"'],
+      [["--rules=FILE"], 'ERROR claims-lint: unknown flag "--rules=FILE"'],
+      [["--bogus", "--rules"], 'ERROR claims-lint: unknown flag "--bogus"'],
+      [["--rules", "a", "--bogus"], 'ERROR claims-lint: unknown flag "--bogus"'],
+      [["--rules", "a", "x"], 'ERROR claims-lint: unexpected argument "x"'],
+      [["x", "--bogus"], 'ERROR claims-lint: unexpected argument "x"'],
+      [["x"], 'ERROR claims-lint: unexpected argument "x"'],
+    ];
+    for (const [args, line] of table) {
+      const r = run(["validate", ...args], dir);
+      expect(r.lines, args.join(" ")).toEqual([line]);
+      expect(r.code).toBe(3);
+      expect(r.stderr).toBe("");
+    }
   });
 });

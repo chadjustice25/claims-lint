@@ -21,14 +21,19 @@ const NEEDS_RULES: CommandResult = {
 
 // `claims-lint validate --rules FILE` (DESIGN.md 5.1, 1.7).
 export const validateCommand: Handler = (args) => {
+  // Left to right; the first problem wins. `--rules` takes the next word as
+  // the file, whatever it starts with.
   let path: string | undefined;
   let sawRules = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] as string;
     if (arg === "--rules") {
-      sawRules = true;
+      if (sawRules) {
+        return { line: "ERROR claims-lint: validate takes one --rules FILE", code: 3 };
+      }
       const value = args[i + 1];
-      if (value === undefined || value.startsWith("--")) return NEEDS_RULES;
+      if (value === undefined || value === "") return NEEDS_RULES;
+      sawRules = true;
       path = value;
       i += 1;
     } else if (arg.startsWith("-")) {

@@ -15,7 +15,7 @@ rules:
         fixture: "I single-handedly rebuilt the reporting stack."
     fixtures:
       must_fail:
-        - text: "I single-handedly rebuilt the reporting stack."
+        - text: "We single-handedly shipped the reporting stack."
           reason: 'JD-913 forbidden term "single-handedly"'
       must_pass:
         - text: "I rebuilt the reporting stack with two colleagues."

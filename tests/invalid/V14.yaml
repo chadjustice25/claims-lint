@@ -9,10 +9,10 @@ rules:
       kind: external
       ref: "LEDGER.md, section Words she never uses"
     terms: ["single-handedly"]
-    near: { terms: ["rebuilt"], words: 99 }
+    near: { terms: ["rebuilt"], words: 99 }   # repair: words: 6, as the must_fail reason assumes
     fixtures:
       must_fail:
         - text: "I single-handedly rebuilt the reporting stack."
-          reason: 'JD-914 forbidden term "single-handedly"'
+          reason: 'JD-914 "single-handedly" near "rebuilt" (distance 0, limit 6)'
       must_pass:
         - text: "I rebuilt the reporting stack with two colleagues."

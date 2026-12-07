@@ -17,10 +17,15 @@ const commands: Record<string, Handler> = {
 
 // Flags that act as complete commands.
 const flagCommands: Record<string, Handler> = {
-  "--version": () => ({
-    line: `PASS claims-lint version: ${readVersion()}`,
-    code: 0,
-  }),
+  "--version": (args) => {
+    const extra = args[0];
+    if (extra !== undefined) {
+      return extra.startsWith("-")
+        ? { line: `ERROR claims-lint: unknown flag "${extra}"`, code: 3 }
+        : { line: `ERROR claims-lint: unexpected argument "${extra}"`, code: 3 };
+    }
+    return { line: `PASS claims-lint version: ${readVersion()}`, code: 0 };
+  },
 };
 
 function run(argv: string[]): CommandResult {
@@ -45,8 +50,19 @@ function run(argv: string[]): CommandResult {
   return handler(argv.slice(1));
 }
 
+// Every printed line stays one physical line: control characters (U+0000 to
+// U+001F and U+007F) are written as escapes. A backslash prints as itself.
+function oneLine(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f]/g, (c) => {
+    if (c === "\n") return "\\n";
+    if (c === "\r") return "\\r";
+    if (c === "\t") return "\\t";
+    return "\\x" + (c.codePointAt(0) as number).toString(16).padStart(2, "0");
+  });
+}
+
 function finish(result: CommandResult): void {
-  const lines = [...(result.lines ?? []), result.line];
+  const lines = [...(result.lines ?? []), result.line].map(oneLine);
   process.stdout.write(lines.join("\n") + "\n");
   process.exitCode = result.code;
 }
