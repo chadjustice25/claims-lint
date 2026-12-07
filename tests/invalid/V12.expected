@@ -1,0 +1,3 @@
+command: validate --rules tests/invalid/V12.yaml
+exit: 3
+last: ERROR claims-lint: tests/invalid/V12.yaml:2: no rules in file

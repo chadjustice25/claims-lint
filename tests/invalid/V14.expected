@@ -1,0 +1,3 @@
+command: validate --rules tests/invalid/V14.yaml
+exit: 3
+last: ERROR claims-lint: tests/invalid/V14.yaml:12: JD-914: words out of range

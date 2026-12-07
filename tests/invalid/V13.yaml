@@ -1,0 +1,21 @@
+schema: claims-lint/v1
+rules:
+  - id: JD-913
+    type: forbid
+    severity: error
+    status: candidate
+    message: "Superlatives the ledger does not support."
+    source:
+      kind: external
+      ref: "LEDGER.md, section Words she never uses"
+    terms: ["single-handedly"]
+    allow:
+      - id: JD-913-A1
+        terms: ["single-handedly rebuilt"]
+        fixture: "I single-handedly rebuilt the reporting stack."
+    fixtures:
+      must_fail:
+        - text: "I single-handedly rebuilt the reporting stack."
+          reason: 'JD-913 forbidden term "single-handedly"'
+      must_pass:
+        - text: "I rebuilt the reporting stack with two colleagues."

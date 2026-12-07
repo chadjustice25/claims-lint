@@ -1,0 +1,3 @@
+command: validate --rules tests/invalid/V02.yaml
+exit: 3
+last: ERROR claims-lint: tests/invalid/V02.yaml:7: unknown key "flavour" in JD-902

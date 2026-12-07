@@ -1,15 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
-// Exit codes (DESIGN.md 5.5): 0 PASS, 1 FAIL, 3 ERROR. Nothing else.
-type ExitCode = 0 | 1 | 3;
-
-interface CommandResult {
-  line: string;
-  code: ExitCode;
-}
-
-type Handler = (args: string[]) => CommandResult;
+import { validateCommand } from "./commands/validate.js";
+import type { CommandResult, Handler } from "./commands/validate.js";
 
 function readVersion(): string {
   const url = new URL("../package.json", import.meta.url);
@@ -17,8 +10,10 @@ function readVersion(): string {
   return pkg.version;
 }
 
-// Later tasks add validate, check, selftest, explain, drift as one entry each.
-const commands: Record<string, Handler> = {};
+// Later tasks add check, selftest, explain, drift as one entry each.
+const commands: Record<string, Handler> = {
+  validate: validateCommand,
+};
 
 // Flags that act as complete commands.
 const flagCommands: Record<string, Handler> = {
@@ -51,7 +46,8 @@ function run(argv: string[]): CommandResult {
 }
 
 function finish(result: CommandResult): void {
-  process.stdout.write(result.line + "\n");
+  const lines = [...(result.lines ?? []), result.line];
+  process.stdout.write(lines.join("\n") + "\n");
   process.exitCode = result.code;
 }
 

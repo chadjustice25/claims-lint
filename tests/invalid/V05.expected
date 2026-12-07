@@ -1,0 +1,3 @@
+command: validate --rules tests/invalid/V05.yaml
+exit: 3
+last: ERROR claims-lint: tests/invalid/V05.yaml:11: JD-905: "terms" must be a non-empty list of terms
