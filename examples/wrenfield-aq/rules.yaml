@@ -1,0 +1,152 @@
+schema: claims-lint/v1
+ledger:
+  path: LEDGER.md
+  key_column: Claim
+  hash_columns: [Status, Permitted, Forbidden]
+defaults:
+  case: insensitive
+  near_words: 8
+  require_window: paragraph
+  newline_is_boundary: false
+
+rules:
+  - id: WL-001
+    type: forbid
+    severity: error
+    status: approved
+    message: "The AQ-2 makes no medical claims."
+    source:
+      kind: ledger_row
+      row: "Medical use"
+      hashes: { Status: "sha256:<...>", Permitted: "sha256:<...>", Forbidden: "sha256:<...>" }
+    approved: { by: "Wrenfield product team", date: "2026-11-01" }
+    terms: ["clinically proven", "medical-grade", "diagnoses"]
+    fixtures:
+      must_fail:
+        - text: "Clinically proven to clean your air."
+          reason: 'WL-001 forbidden term "Clinically proven"'
+        - text: "A medical-grade sensor in a pocket-sized case."
+          reason: 'WL-001 forbidden term "medical-grade"'
+        - text: "The AQ-2 diagnoses poor ventilation."
+          reason: 'WL-001 forbidden term "diagnoses"'
+      must_pass:
+        - text: "Built for home air-quality monitoring."
+
+  - id: WL-002
+    type: ceiling
+    severity: error
+    status: approved
+    message: "Battery life is up to 12 hours."
+    source:
+      kind: ledger_row
+      row: "Battery life"
+      hashes: { Status: "sha256:<...>", Permitted: "sha256:<...>", Forbidden: "sha256:<...>" }
+    approved: { by: "Wrenfield product team", date: "2026-11-01" }
+    nouns: ["hours", "hour"]
+    max: 12
+    gap_words: 2
+    near: { terms: ["battery"], words: 4 }
+    bare_upper_bound: ignore            # the ledger permits "up to 12 hours"
+    fixtures:
+      must_fail:
+        - text: "Up to 13 hours of battery life."
+          reason: 'WL-002 13 exceeds ceiling 12 in "Up to 13 hours"'
+        - text: "Battery lasts 12+ hours."
+          reason: 'WL-002 12+ exceeds ceiling 12 in "12+ hours"'
+        - text: "A fourteen-hour battery."            # number inside a hyphenated word
+          reason: 'WL-002 14 exceeds ceiling 12 in "fourteen-hour"'
+        - text: "Battery w1 w2 w3 w4 14 hours."       # boundary: exactly 4 words between
+          reason: 'WL-002 14 exceeds ceiling 12 in "14 hours"'
+        - text: "Battery lasts 12.5 hours."            # a decimal just over the ceiling
+          reason: 'WL-002 12.5 exceeds ceiling 12 in "12.5 hours"'
+      must_pass:
+        - text: "Up to 12 hours of battery life."
+        - text: "Ships within 48 hours."              # no context term
+        - text: "Battery w1 w2 w3 w4 w5 14 hours."    # boundary: 5 words between
+    known_limits:
+      - limit: L5
+        text: "All-day battery life."
+        expect: pass
+
+  - id: WL-003
+    type: forbid
+    severity: error
+    status: approved
+    message: "The AQ-2 is splash resistant (IP54), not waterproof."
+    source:
+      kind: ledger_row
+      row: "Water resistance"
+      hashes: { Status: "sha256:<...>", Permitted: "sha256:<...>", Forbidden: "sha256:<...>" }
+    approved: { by: "Wrenfield product team", date: "2026-11-01" }
+    terms: ["waterproof"]
+    allow:
+      - id: WL-003-A1
+        terms: ["not waterproof"]
+        reason: "The ledger permits saying the AQ-2 is not waterproof."
+        fixture: "Splash resistant (IP54), not waterproof."
+    fixtures:
+      must_fail:
+        - text: "A waterproof case for the garden."
+          reason: 'WL-003 forbidden term "waterproof"'
+        - text: "Not waterproof? It is waterproof enough."   # the allow masks only the first
+          reason: 'WL-003 forbidden term "waterproof"'
+      must_pass:
+        - text: "Splash resistant (IP54)."
+    known_limits:
+      - limit: L2
+        text: "It is not fully waterproof."           # a negation the allow phrase does not cover
+        expect: fail
+
+  - id: WL-004
+    type: require_with
+    severity: error
+    status: approved
+    message: "UL certification is pending, and every mention says so."
+    source:
+      kind: ledger_row
+      row: "UL certification"
+      hashes: { Status: "sha256:<...>", Permitted: "sha256:<...>", Forbidden: "sha256:<...>" }
+    approved: { by: "Wrenfield product team", date: "2026-11-01" }
+    when: ["UL"]
+    with:
+      - ["pending"]
+    window: segment
+    fixtures:
+      must_fail:
+        - text: "UL certified for home use."
+          reason: 'WL-004 "UL" without "pending" in the same segment'
+        - text: "UL listed. Certification pending."   # qualifier in the next segment
+          reason: 'WL-004 "UL" without "pending" in the same segment'
+      must_pass:
+        - text: "UL certification pending."
+        - text: "Pending: UL certification."
+
+  - id: WL-005
+    type: ceiling
+    severity: error
+    status: approved
+    message: "Power saving over the AQ-1 is up to 30%."
+    source:
+      kind: ledger_row
+      row: "Power use"
+      hashes: { Status: "sha256:<...>", Permitted: "sha256:<...>", Forbidden: "sha256:<...>" }
+    approved: { by: "Wrenfield product team", date: "2026-11-01" }
+    nouns: ["%", "percent", "per cent"]
+    max: 30
+    gap_words: 0
+    near: { terms: ["power"], words: 3 }
+    bare_upper_bound: ignore
+    fixtures:
+      must_fail:
+        - text: "Uses 35% less power than the AQ-1."
+          reason: 'WL-005 35 exceeds ceiling 30 in "35%"'
+        - text: "Power use down 30.5 percent."         # a decimal just over the ceiling
+          reason: 'WL-005 30.5 exceeds ceiling 30 in "30.5 percent"'
+        - text: "31 per cent less power."
+          reason: 'WL-005 31 exceeds ceiling 30 in "31 per cent"'
+        - text: "Power w1 w2 w3 32% lower."              # boundary: exactly 3 words between
+          reason: 'WL-005 32 exceeds ceiling 30 in "32%"'
+      must_pass:
+        - text: "Up to 30% less power than the AQ-1."
+        - text: "Power w1 w2 w3 w4 32% lower."           # boundary: 4 words between
+        - text: "Sold in 40% more stores."               # no context term
