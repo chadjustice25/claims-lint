@@ -1,5 +1,5 @@
 # 005-examples (milestone M0)
-**Status:** open · **Branch:** `task/005-examples`
+**Status:** merged · **Branch:** `task/005-examples`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "005-examples",
  "family": "code",
  "task_type": "fixtures",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/005-examples",
  "owns": [
@@ -90,7 +90,16 @@ Nothing else.
 - Adding examples from other fields; two are the design.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-08 as `fab2144` (fast-forward, one commit on `ff38924`). Attempt 1, on 2026-12-08, passed the gate with the ownership check on: `PASS npm-check: type check clean, 167 tests passed in 8 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 81,407 tokens, 17 tool calls, about 1.3 minutes. Merged = first gate-passed commit: yes.
+
+- The four example files were copied from DESIGN.md §1.8 and §1.9 by line range, not retyped. Checked after the gate: each is byte for byte the fenced block after the first line naming it, the L8 fixture's Cyrillic `о` is U+043E, and each file ends with one newline.
+- Both rules files pass `validate` with `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`; `scripts/expect-all.sh tests/invalid` still passes 16 of 16.
+- `examples/NAMES.md` lists the five invented names of §9.3 and says a new name is added there first.
+- The worker found nothing in DESIGN.md it thought wrong.
+- Install and audit: the worker ran `npm ci --offline --no-audit`, exit 0. `npm audit`, run outside the worker's sandbox before the merge on 2026-12-08, exited 0 with "found 0 vulnerabilities"; 005 changes no dependency.
+- No outside review: the maintainer agreed on 2026-12-08 that a P3 copy checked byte for byte by its own test needs none.
+
+Milestone M0's commands (§10) now hold on `main`, checked after the merge: `npm test -- tests/unit/validate` passes 104 tests, both `npx --no-install claims-lint validate` commands exit 0 with the PASS line, and `scripts/expect-all.sh tests/invalid` passes 16 of 16. `npm ci --offline --no-audit` and the same `npx` command also pass in a fresh clone of `fab2144`. Inside the orchestrator's sandbox, `npx claims-lint` cannot write npm's `_npx` cache and hangs until Node runs out of memory; outside it, it runs the project's own `bin` as §8 expects.
 
 ## Review
 *Filled in by the lead.*
