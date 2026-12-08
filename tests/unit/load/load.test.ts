@@ -485,3 +485,31 @@ describe("path", () => {
     }
   });
 });
+
+describe("characters YAML forbids (V20)", () => {
+  const VALID = "schema: claims-lint/v1\nrules: []\n";
+
+  it("a NUL in a comment is reported at its line, and nothing is parsed", () => {
+    expect(errs(load("# a\u0000b\n" + VALID))).toEqual([
+      { code: "V20", line: 1, message: "invalid YAML: character U+0000 is not allowed" },
+    ]);
+  });
+
+  it("one error per line, naming the first character on it", () => {
+    const src = "schema: claims-lint/v1\n# x\n# a\u0001b\nrules: []\n# \u0080 \u0001\n";
+    expect(errs(load(src))).toEqual([
+      { code: "V20", line: 3, message: "invalid YAML: character U+0001 is not allowed" },
+      { code: "V20", line: 5, message: "invalid YAML: character U+0080 is not allowed" },
+    ]);
+  });
+
+  it("a tab, U+0085 and U+00A0 inside a quoted value are allowed", () => {
+    const r = ok(load('message: "a\tb\u0085c d"\n'));
+    expect(r.value).toEqual({ message: "a\tb\u0085c d" });
+  });
+
+  it("an escape written as backslash-zero is two printable characters", () => {
+    const r = ok(load('msg: "a\\0b"\n'));
+    expect(r.value).toEqual({ msg: "a\u0000b" });
+  });
+});

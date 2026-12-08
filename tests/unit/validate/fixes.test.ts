@@ -323,3 +323,56 @@ describe("against follows the case setting", () => {
     expect(errs(rule("STRASSE", "", "Straße"))).toEqual(V13("STRASSE", 14));
   });
 });
+
+const HASHED = (ledger: string, hashes: string): string => `schema: claims-lint/v1
+${ledger}
+rules:
+  - id: JD-901
+    type: forbid
+    severity: error
+    status: candidate
+    message: x
+    source: {kind: ledger_row, row: x${hashes}}
+    terms: [x]
+    fixtures: {must_fail: [{text: x, reason: 'JD-901 forbidden term "x"'}], must_pass: [{text: y}]}
+`;
+
+describe("a bad ledger setting does not change the hash columns", () => {
+  it("an invalid key_column gives only its own error", () => {
+    expect(
+      errs(HASHED("ledger: {key_column: [], hash_columns: [x]}", ', hashes: {x: "sha256:<...>"}')),
+    ).toEqual([["V03", 2, 'top level: invalid key_column "[]"']]);
+  });
+
+  it("an invalid path gives only its own error", () => {
+    expect(
+      errs(HASHED("ledger: {path: 5, hash_columns: [x]}", ', hashes: {x: "sha256:<...>"}')),
+    ).toEqual([["V03", 2, 'top level: invalid path "5"']]);
+  });
+
+  it("an invalid hash_columns gives only its own error, and no V10", () => {
+    expect(errs(HASHED("ledger: {hash_columns: []}", ""))).toEqual([
+      ["V03", 2, 'top level: invalid hash_columns "[]"'],
+    ]);
+  });
+
+  it("with no ledger the default columns still apply", () => {
+    expect(
+      errs(HASHED("", ', hashes: {Permitted: "sha256:<...>", Forbidden: "sha256:<...>"}')),
+    ).toEqual([["V10", 9, 'JD-901: ledger source lacks a hash for "Status"']]);
+  });
+});
+
+describe("a key that is a collection", () => {
+  it("at the top level is reported at its own line", () => {
+    const src = BASE + "? [a, b]\n: x\n";
+    const line = src.split("\n").length - 2;
+    expect(errs(src)).toEqual([["V02", line, 'unknown key "[ a, b ]" in top level']]);
+  });
+
+  it("inside a rule is reported at its own line and names the rule", () => {
+    const src = mutate(['    message: "m"\n', '    message: "m"\n    ? {a: 1}\n    : x\n']);
+    const line = src.split("\n").findIndex((l) => l.includes("? {a: 1}")) + 1;
+    expect(errs(src)).toEqual([["V02", line, 'unknown key "{ a: 1 }" in JD-001']]);
+  });
+});

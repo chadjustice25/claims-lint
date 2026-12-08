@@ -314,4 +314,15 @@ describe("validate command", () => {
       expect(r.stderr).toBe("");
     }
   });
+
+  it("a key that is a list is reported at its own line with nothing on stderr", () => {
+    const path = join(dir, "list-key.yaml");
+    const text = JANE_DOE.endsWith("\n") ? JANE_DOE : JANE_DOE + "\n";
+    writeFileSync(path, text + "? [a, b]\n: x\n");
+    const line = text.split("\n").length;
+    const r = run(["validate", "--rules", path]);
+    expect(r.code).toBe(3);
+    expect(r.last).toBe(`ERROR claims-lint: ${path}:${line}: unknown key "[ a, b ]" in top level`);
+    expect(r.stderr).toBe("");
+  });
 });

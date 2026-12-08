@@ -7,6 +7,7 @@ import {
   isScalar,
   isSeq,
   parseDocument,
+  stringify,
 } from "yaml";
 import type { Document, YAMLError } from "yaml";
 
@@ -120,6 +121,25 @@ function quoteStarts(text: string): Map<number, number> {
   return starts;
 }
 
+// Characters YAML 1.2 does not allow in a stream, one error per line.
+const FORBIDDEN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u0084\u0086-\u009F\uFFFE\uFFFF]/;
+
+function invalidChars(text: string): LoadError[] {
+  const out: LoadError[] = [];
+  text.split("\n").forEach((l, i) => {
+    const m = FORBIDDEN.exec(l);
+    if (m === null) return;
+    const hex = m[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, "0");
+    out.push({
+      code: "V20",
+      line: i + 1,
+      message: `invalid YAML: character U+${hex} is not allowed`,
+    });
+  });
+  return out;
+}
+
 export function loadRulesFile(path: string): LoadResult {
   let bytes: Buffer;
   try {
@@ -139,6 +159,9 @@ export function loadRulesFile(path: string): LoadResult {
   if (text.startsWith("﻿")) text = text.slice(1);
   // LF, CRLF and CR all count as one line break.
   text = text.replace(/\r\n?/g, "\n");
+
+  const bad = invalidChars(text);
+  if (bad.length > 0) return { ok: false, path, errors: bad };
 
   const lineCounter = new LineCounter();
   const doc = parseDocument(text, {
@@ -186,7 +209,14 @@ export function loadRulesFile(path: string): LoadResult {
   let value: unknown = null;
   if (errors.length === 0) {
     try {
-      value = doc.toJS();
+      // Collection keys make toJS warn on stderr; the CLI writes to stdout only.
+      const warn = process.emitWarning;
+      process.emitWarning = () => {};
+      try {
+        value = doc.toJS();
+      } finally {
+        process.emitWarning = warn;
+      }
     } catch (e) {
       errors.push({
         code: "V20",
@@ -250,13 +280,22 @@ export function loadRulesFile(path: string): LoadResult {
       open.add(node);
       for (const pair of node.items) {
         const key = pair.key;
-        const keyName = isScalar(key) ? String(key.value) : String(key);
+        // A collection key is named as `toJS` names it: flow style, padded.
+        const keyName = isScalar(key)
+          ? String(key.value)
+          : isMap(key) || isSeq(key)
+            ? stringify(key.toJS(doc), { collectionStyle: "flow", lineWidth: 0 }).trimEnd()
+            : String(key);
         const childPath = p === "" ? keyName : `${p}.${keyName}`;
+        const keyStart =
+          isScalar(key) || isMap(key) || isSeq(key) || isAlias(key)
+            ? key.range?.[0]
+            : undefined;
         const keyLine =
           forced !== undefined
             ? forced
-            : isScalar(key) && key.range
-              ? lineAt(key.range[0])
+            : keyStart !== undefined
+              ? lineAt(keyStart)
               : line;
         keyLines.set(childPath, keyLine);
         walk(pair.value, childPath, keyLine, forced);

@@ -300,7 +300,7 @@ export function validateRules(
   const sourceAt = (
     m: M,
     label: string,
-    hashColumns: string[],
+    hashColumns: string[] | undefined,
   ): Source | undefined => {
     if (!has(m.obj, "source")) {
       invalid(label, "source", "", m.line);
@@ -335,7 +335,9 @@ export function validateRules(
     if (has(v, "hashes") && !isObj(hv)) {
       // Not a mapping: every column is missing, reported at the value.
     }
-    for (const col of hashColumns) {
+    // No hash columns (the list itself is invalid): nothing that depends on
+    // them is checked (1.7).
+    for (const col of hashColumns ?? []) {
       const h = hm[col];
       if (typeof h === "string" && h.startsWith(HASH_PREFIX)) {
         hashes[col] = h;
@@ -348,7 +350,7 @@ export function validateRules(
         ok = false;
       }
     }
-    if (isObj(hv)) {
+    if (isObj(hv) && hashColumns !== undefined) {
       for (const k of Object.keys(hv)) {
         if (!hashColumns.includes(k)) {
           add("V02", keyLine(join(hPath, k), hLine), `unknown key "${k}" in ${label}`);
@@ -752,7 +754,20 @@ export function validateRules(
       else ledger = next;
     }
   }
-  const hashColumns = ledger?.hash_columns ?? [...DEFAULT_HASH_COLUMNS];
+  // The hash columns depend on `hash_columns` alone, not on the other ledger
+  // fields: the file's list when valid, the defaults when absent, none when
+  // the list itself is invalid.
+  let hashColumns: string[] | undefined = [...DEFAULT_HASH_COLUMNS];
+  {
+    const lv = root["ledger"];
+    if (has(root, "ledger") && isObj(lv) && has(lv, "hash_columns")) {
+      const hc = lv["hash_columns"];
+      hashColumns =
+        Array.isArray(hc) && hc.length > 0 && hc.every(isNonBlank)
+          ? (hc as string[])
+          : undefined;
+    }
+  }
 
   // defaults
   let defaults: Defaults | undefined = {

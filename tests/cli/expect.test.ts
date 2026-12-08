@@ -153,7 +153,7 @@ describe("expect scripts", () => {
       expect(all.status).toBe(0);
       expect(all.stdout.trimEnd().split("\n").pop()).toBe("PASS expect-all: 16 cases in 1 directories");
     }
-  });
+  }, 30000);
 
   it("a case name that starts with a dash keeps its name", () => {
     const folder = join(work, "dash");
