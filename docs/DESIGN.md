@@ -853,7 +853,11 @@ All output goes to stdout. The last line of stdout is always the result line (§
 - `--version` prints one line, which is also its result line: `PASS claims-lint version: 1.1.0`.
 - Paths are printed exactly as given on the command line, never resolved to absolute paths, so goldens recorded on one machine hold no home directory (T-OUT-05).
 - Every printed line is one line. A control character (U+0000 to U+001F, U+007F) in a printed path, value or message is written as `\n`, `\r`, `\t` or `\xNN` in lowercase hex, so a line break in a file name or a YAML value cannot move the result line off the last line (T-OUT-01).
-- Arguments are read left to right, and the first problem is the one reported. The word after `--rules` is the file, whatever it starts with. A missing or empty value gives `ERROR claims-lint: validate needs --rules FILE`; a second `--rules` gives `ERROR claims-lint: validate takes one --rules FILE`; `--rules=FILE` is an unknown flag. Each exits 3 (T-EXIT-05).
+- Arguments are read left to right, and the first problem is the one reported. For every command, a flag that takes a value (`--rules`, `--scope`, `--stdin-format`, `--only`, `--json`, `--ledger`, `--stamp`) follows three rules (T-EXIT-05):
+  - The word after the flag is its value, whatever it starts with.
+  - A missing or empty value gives `ERROR claims-lint: <command> needs <flag> <NAME>`, and a second use of the flag gives `ERROR claims-lint: <command> takes one <flag> <NAME>`. `<NAME>` is the value's name in the usage above, except that `--rules` says `FILE`: `validate needs --rules FILE`, `check takes one --json PATH`.
+  - `<flag>=<value>` is an unknown flag.
+  - Each of these errors exits 3.
 
 ### 5.2 `check` text output
 
