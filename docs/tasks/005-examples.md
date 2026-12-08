@@ -64,7 +64,7 @@ Nothing else.
 4. Write `tests/cli/examples.test.ts`, spawning `node dist/cli.js`:
    - `validate --rules examples/jane-doe/rules.yaml` exits 0 with the last line `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`;
    - `validate --rules examples/wrenfield-aq/rules.yaml` exits 0 with the last line `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`;
-   - the rules file in each example and the YAML block in DESIGN.md are identical: extract the fenced `yaml` block that follows the line naming `examples/<name>/rules.yaml` in `docs/DESIGN.md` and compare it with the file byte for byte (the file ends with one newline). Do the same for each `LEDGER.md` and its fenced `markdown` block. This keeps the examples and the design from drifting apart;
+   - the rules file in each example and the YAML block in DESIGN.md are identical: extract the fenced `yaml` block that follows the first line naming `examples/<name>/rules.yaml` in `docs/DESIGN.md` and compare it with the file byte for byte (the file ends with one newline). Do the same for each `LEDGER.md` and its fenced `markdown` block. This keeps the examples and the design from drifting apart;
    - every rule id in each file starts with that example's prefix (`JD-` or `WL-`).
 5. Commit on branch `task/005-examples`. Use the repository's configured author; do not change any git config. End the commit message with `Co-Authored-By: <your model name> <noreply@anthropic.com>`. Never add a `Claude-Session:` line or any other session link: this repository is going public.
 
