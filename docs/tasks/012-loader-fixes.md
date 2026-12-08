@@ -1,5 +1,5 @@
 # 012-loader-fixes (milestone M0, fixes from the review of 004)
-**Status:** open · **Branch:** `task/012-loader-fixes`
+**Status:** merged · **Branch:** `task/012-loader-fixes`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "012-loader-fixes",
  "family": "code",
  "task_type": "validator",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/012-loader-fixes",
  "owns": [
@@ -123,7 +123,14 @@ Nothing else.
 - A `ledger` that is not a mapping, and a key that is an alias.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-08 as `3b8c5d4` (fast-forward, one commit on `30e3c5b`). Attempt 1, on 2026-12-08, passed the gate with the ownership check on: `PASS npm-check: type check clean, 159 tests passed in 7 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 113,196 tokens, 37 tool calls, about 8.7 minutes. Merged = first gate-passed commit: yes.
+
+- Characters: the loader rejects the characters step 1 lists before parsing, one V20 per line naming the first. The reviewer's A-F1 script, run unchanged, gives exactly its one V20.
+- Hash columns: decided from `hash_columns` alone; none when it is invalid, so no V10 or V02 on `hashes` then. The reviewer's A-F4 script gives exactly its one error.
+- Collection keys: a list or map key's line comes from its own node, and `process.emitWarning` is silenced around `doc.toJS()`. The reviewer's A-F5 script gives V02 at its own line with an empty stderr.
+- Slow test: 30000 ms. Ten runs of the suite after the gate all passed; the slow test's longest was 4,846 ms.
+- Found by the worker and confirmed: a list key holding a quoted string (`? [1, "x y"]`) is still reported at line 1, because the name `walk` gives it differs from the one `toJS` gives it.
+- Install and audit: the worker ran `npm ci --offline --no-audit`, exit 0. `npm audit`, run outside the worker's sandbox before the merge on 2026-12-08, exited 0 with "found 0 vulnerabilities"; 012 changes no dependency.
 
 ## Review
-*Filled in by the lead.*
+Reviewed before the merge by `gpt-6.2-astra` (OpenAI), at high effort, in two scopes (`docs/reviews/m0-012_verification.md`): 7 findings, all reproduced, 0 wrong, all 7 already present at `30e3c5b`. 012's four steps hold. Two findings (A-F3, A-F4) are cases step 3 named in general terms that the fix does not reach: keys whose name changes on conversion get their parent's line, and a collection key inside a collection key still writes YAML's warning to stderr. The maintainer chose on 2026-12-08 to merge 012 as it is and fix all seven in work order 013, after 005.
