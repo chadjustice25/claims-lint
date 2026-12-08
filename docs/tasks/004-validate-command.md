@@ -1,5 +1,5 @@
 # 004-validate-command (milestone M0)
-**Status:** open · **Branch:** `task/004-validate-command`
+**Status:** merged · **Branch:** `task/004-validate-command`
 
 ```harness-spec
 {
@@ -7,8 +7,8 @@
  "id": "004-validate-command",
  "family": "code",
  "task_type": "cli-command",
- "status": "open",
- "assignee": null,
+ "status": "merged",
+ "assignee": {"person": "Chad", "agent": "claude-code", "model": "claude-sonnet-5-5"},
  "branch": "task/004-validate-command",
  "owns": [
   "src/cli.ts",
@@ -112,7 +112,17 @@ Nothing else.
 - Changing anything under `src/rules/`.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-07 as `df02fda` (fast-forward; two commits, `3340339` and `df02fda`, on `9eea7c3`). Worker: Sonnet 5.5 at medium effort. Merged = first gate-passed commit: no; the review's fix round came first.
+
+- Attempt 1, on 2026-12-06, passed the gate with the ownership check on: `PASS npm-check: type check clean, 137 tests passed in 7 files; only owned paths changed`. 143,646 tokens, 64 tool calls, about 9.5 minutes. `scripts/expect-all.sh tests/invalid` printed `PASS expect-all: 16 cases in 1 directories`, and probes of `validate` with no `--rules`, an empty `--rules`, a missing file, a directory, an empty file and an unknown flag each gave exit 3 and the expected line.
+- The worker added, unasked, and reported: a stray word after `validate` gives `unexpected argument "<word>"`. `src/commands/validate.ts` also holds the `CommandResult` and `Handler` types the CLI shares.
+- Review: `gpt-6.2-astra` (OpenAI), at high effort, in two scopes, found 17 defects, all reproduced, 0 wrong (`docs/reviews/m0-004_verification.md`). 13 were in what 004 added; 4 were older (A-F1, A-F2, A-F4, A-F5).
+- Attempt 2, on 2026-12-07, the fix round, sent to the same worker with its context: 14 fixes (A-F2, A-F3, A-F6 to A-F8, B-F1 to B-F9) and 11 new tests. The gate passed with the ownership check on: `PASS npm-check: type check clean, 148 tests passed in 7 files; only owned paths changed`. 209,421 tokens as reported, 21 tool calls, about 4 minutes; the report does not say whether the token figure includes attempt 1.
+- Checked after the gate: the reviewer's reproductions for all 14 fixes, run unchanged under `/bin/bash` 3.2.57 and bash 5.3.9, each give the result the decisions require. V13's, V14's and V19's repaired fixtures agree with DESIGN.md §2.5, §3.2 and §5.3; all 16 `.expected` lines are unchanged and all 16 cases pass.
+- The worker added, unasked: `expect-all.sh` also rejects a directory name that holds a control character, and a FAIL line shows control characters as `?`.
+- Install and audit: the worker ran `npm ci --offline --no-audit`, exit 0. `npm audit`, run outside the worker's sandbox on the unchanged lockfile, exited 0 with "found 0 vulnerabilities" on 2026-12-06 and again before the merge on 2026-12-07.
+- After the merge, the suite on `main` failed 2 runs in 8: the test "inherited errexit, nounset and CDPATH do not change the result" runs all 16 cases four times and sometimes runs past vitest's 5-second limit. No assertion failed. Work order 012 fixes it.
+- Left to work order 012: A-F1, A-F4 and A-F5, in `src/rules/`, which 004 may not change.
 
 ## Review
 *Filled in by the lead.*

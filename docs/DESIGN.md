@@ -852,6 +852,8 @@ All output goes to stdout. The last line of stdout is always the result line (§
 - `explain` prints the rule's message, source, type-specific keys, line filter and fixtures, then its result line (T-OUT-07).
 - `--version` prints one line, which is also its result line: `PASS claims-lint version: 1.1.0`.
 - Paths are printed exactly as given on the command line, never resolved to absolute paths, so goldens recorded on one machine hold no home directory (T-OUT-05).
+- Every printed line is one line. A control character (U+0000 to U+001F, U+007F) in a printed path, value or message is written as `\n`, `\r`, `\t` or `\xNN` in lowercase hex, so a line break in a file name or a YAML value cannot move the result line off the last line (T-OUT-01).
+- Arguments are read left to right, and the first problem is the one reported. The word after `--rules` is the file, whatever it starts with. A missing or empty value gives `ERROR claims-lint: validate needs --rules FILE`; a second `--rules` gives `ERROR claims-lint: validate takes one --rules FILE`; `--rules=FILE` is an unknown flag. Each exits 3 (T-EXIT-05).
 
 ### 5.2 `check` text output
 
@@ -1048,7 +1050,7 @@ One line per rule, then the result line (§5.6):
 
 ## 8. Test plan for the tool itself
 
-Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last line and, for goldens, the full stdout. A case is a command plus an `.expected` file holding the exit code and the exact last line. `scripts/expect.sh CASE.expected -- COMMAND...` runs one case; `scripts/expect-all.sh DIR...` runs every case in the directories.
+Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last line and, for goldens, the full stdout. A case is a command plus an `.expected` file holding the exit code and the exact last line. `scripts/expect.sh CASE.expected -- COMMAND...` runs one case; `scripts/expect-all.sh DIR...` runs every case in the directories. In an `.expected` file, `exit:` is one decimal number from 0 to 255, and a repeated `exit:`, `last:` or `command:` line is ERROR (exit 3), as is a case file whose name holds a control character. The words of a `command:` line are split on whitespace, with no quoting, so no argument in a case can hold a space (advisory: a limit, not a check).
 
 ### 8.1 Unit and CLI tests by area
 
