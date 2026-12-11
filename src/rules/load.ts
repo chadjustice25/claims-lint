@@ -9,7 +9,7 @@ import {
   parseDocument,
   stringify,
 } from "yaml";
-import type { Document, YAMLError } from "yaml";
+import type { Document, Pair, YAMLError } from "yaml";
 
 // Rules-file loader (DESIGN.md 1.1). Reads a YAML file and returns its plain
 // value plus the source line of every node. It does not check the rules' shape.
@@ -29,6 +29,16 @@ export interface LoadError {
   message: string;
 }
 
+/** A key that is not a string (DESIGN.md 1.1): left out of `value`. */
+export interface NonStringKey {
+  /** Path of the mapping that holds it, in the form of the keys of `nodes`. */
+  parent: string;
+  /** The key as the file writes it. */
+  name: string;
+  /** 1-based line where the key's own node starts. */
+  line: number;
+}
+
 export type LoadResult =
   | {
       ok: true;
@@ -36,6 +46,7 @@ export type LoadResult =
       value: unknown;
       nodes: Map<string, NodeInfo>;
       keyLines: Map<string, number>;
+      nonStringKeys: NonStringKey[];
     }
   | { ok: false; path: string; errors: LoadError[] };
 
@@ -85,6 +96,7 @@ function keyAt(doc: Document, offset: number): string | undefined {
           found = String(pair.key.value);
           return;
         }
+        search(pair.key);
         search(pair.value);
       }
     } else if (isSeq(node)) {
@@ -206,10 +218,45 @@ export function loadRulesFile(path: string): LoadResult {
     }
   }
 
+  // A key is a string when its node is a scalar that the core schema reads as
+  // a string. Every other key (a list, a mapping, a null, boolean or number) is
+  // decided here from the pair itself, left out of the converted value, and
+  // reported by the validator as an unknown key.
+  const removed = new Map<unknown, { name: string; key: unknown }[]>();
+  const keyName = (key: unknown): string => {
+    if (isScalar(key)) return key.source ?? String(key.value);
+    return stringify(key, { collectionStyle: "flow", lineWidth: 0 })
+      .trimEnd()
+      .replace(/\n */g, " ");
+  };
+  const prune = (node: unknown): void => {
+    if (isMap(node)) {
+      const keep: Pair[] = [];
+      const gone: { name: string; key: unknown }[] = [];
+      for (const pair of node.items) {
+        const k = pair.key;
+        if ((isScalar(k) && typeof k.value !== "string") || isMap(k) || isSeq(k)) {
+          gone.push({ name: keyName(k), key: k });
+        } else {
+          keep.push(pair);
+          prune(pair.value);
+        }
+      }
+      if (gone.length > 0) {
+        node.items = keep;
+        removed.set(node, gone);
+      }
+    } else if (isSeq(node)) {
+      for (const item of node.items) prune(item);
+    }
+  };
+
   let value: unknown = null;
   if (errors.length === 0) {
     try {
-      // Collection keys make toJS warn on stderr; the CLI writes to stdout only.
+      prune(doc.contents);
+      // Only string keys are left, so toJS has nothing to warn about; the
+      // guard stays in case it ever does (the CLI writes to stdout only).
       const warn = process.emitWarning;
       process.emitWarning = () => {};
       try {
@@ -237,6 +284,7 @@ export function loadRulesFile(path: string): LoadResult {
 
   const nodes = new Map<string, NodeInfo>();
   const keyLines = new Map<string, number>();
+  const nonStringKeys: NonStringKey[] = [];
 
   // `forced` is the line of the alias we are inside: every node an alias names
   // reports that line. `open` holds the collections being walked, so an alias
@@ -278,15 +326,18 @@ export function loadRulesFile(path: string): LoadResult {
     nodes.set(p, { line });
     if (isMap(node)) {
       open.add(node);
+      for (const { name, key } of removed.get(node) ?? []) {
+        const start = (key as { range?: [number, number, number] | null }).range?.[0];
+        nonStringKeys.push({
+          parent: p,
+          name,
+          line: forced ?? (start !== undefined ? lineAt(start) : line),
+        });
+      }
       for (const pair of node.items) {
         const key = pair.key;
-        // A collection key is named as `toJS` names it: flow style, padded.
-        const keyName = isScalar(key)
-          ? String(key.value)
-          : isMap(key) || isSeq(key)
-            ? stringify(key.toJS(doc), { collectionStyle: "flow", lineWidth: 0 }).trimEnd()
-            : String(key);
-        const childPath = p === "" ? keyName : `${p}.${keyName}`;
+        const name = isScalar(key) ? String(key.value) : String(key);
+        const childPath = p === "" ? name : `${p}.${name}`;
         const keyStart =
           isScalar(key) || isMap(key) || isSeq(key) || isAlias(key)
             ? key.range?.[0]
@@ -311,5 +362,5 @@ export function loadRulesFile(path: string): LoadResult {
   };
   walk(doc.contents, "", 1);
 
-  return { ok: true, path, value, nodes, keyLines };
+  return { ok: true, path, value, nodes, keyLines, nonStringKeys };
 }

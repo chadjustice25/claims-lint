@@ -376,3 +376,112 @@ describe("a key that is a collection", () => {
     expect(errs(src)).toEqual([["V02", line, 'unknown key "{ a: 1 }" in JD-001']]);
   });
 });
+
+// Keys that are not strings (DESIGN.md 1.1) are decided from the YAML pair.
+function lineOfText(src: string, needle: string, nth = 1): number {
+  let seen = 0;
+  const lines = src.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if ((lines[i] ?? "").includes(needle) && ++seen === nth) return i + 1;
+  }
+  throw new Error(`no line has ${needle}`);
+}
+
+describe("a key that is not a string", () => {
+  it("every kind at the top level is a V02 at its own line, named as written", () => {
+    const src =
+      BASE +
+      "? [0x10]\n: x\n? {2: a, 1: b}\n: x\n? [TRUE]\n: x\n? [~]\n: x\n? [1.00]\n: x\n? [&x a, *x]\n: x\nnull: x\n";
+    const first = BASE.split("\n").length;
+    const names = ["[ 0x10 ]", "{ 2: a, 1: b }", "[ TRUE ]", "[ ~ ]", "[ 1.00 ]", "[ &x a, *x ]"];
+    expect(errs(src)).toEqual([
+      ...names.map((n, i): [string, number, string] => ["V02", first + 2 * i, `unknown key "${n}" in top level`]),
+      ["V02", first + 12, 'unknown key "null" in top level'],
+    ]);
+  });
+
+  it("scalar keys inside a rule are named as written", () => {
+    const src = mutate(['    message: "m"\n', '    message: "m"\n    TRUE: x\n    0x10: x\n    1.0: x\n    ~: x\n']);
+    const l = lineOfText(src, "TRUE: x");
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "TRUE" in JD-001'],
+      ["V02", l + 1, 'unknown key "0x10" in JD-001'],
+      ["V02", l + 2, 'unknown key "1.0" in JD-001'],
+      ["V02", l + 3, 'unknown key "~" in JD-001'],
+    ]);
+  });
+
+  it('a quoted "1.0" is the column and a plain 1.0 is a V02', () => {
+    const ledger = 'ledger: {hash_columns: ["1.0"]}';
+    expect(run(HASHED(ledger, ', hashes: {"1.0": "sha256:<...>"}')).ok).toBe(true);
+    const src = HASHED(ledger, ', hashes: {1.0: "sha256:<...>"}');
+    const l = lineOfText(src, "source:");
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "1.0" in JD-901'],
+      ["V10", l, 'JD-901: ledger source lacks a hash for "1.0"'],
+    ]);
+  });
+
+  it("a list key never satisfies a column named like it, and two of them are two V02s", () => {
+    const src = HASHED('ledger: {hash_columns: ["[ a ]"]}', ", hashes: {? [a] : x, ? [a] : y}");
+    const l = lineOfText(src, "source:");
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "[ a ]" in JD-901'],
+      ["V02", l, 'unknown key "[ a ]" in JD-901'],
+      ["V10", l, 'JD-901: ledger source lacks a hash for "[ a ]"'],
+    ]);
+  });
+
+  it("a string key and a list key that print alike are two V02s", () => {
+    const src = BASE + '"[ a ]": x\n? [a]\n: y\n';
+    const l = BASE.split("\n").length;
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "[ a ]" in top level'],
+      ["V02", l + 1, 'unknown key "[ a ]" in top level'],
+    ]);
+  });
+
+  it("a list key inside a mapping key is one V02", () => {
+    const src = BASE + "? {? [a]: b}\n: x\n";
+    expect(errs(src)).toEqual([
+      ["V02", BASE.split("\n").length, 'unknown key "{ ? [ a ] : b }" in top level'],
+    ]);
+  });
+
+  it("a list holding a quoted string with a space is named as written", () => {
+    const src = BASE + '? [1, "x y"]\n: x\n';
+    expect(errs(src)).toEqual([
+      ["V02", BASE.split("\n").length, 'unknown key "[ 1, "x y" ]" in top level'],
+    ]);
+  });
+});
+
+describe("hash_columns listing a name twice", () => {
+  it("is one V03 at the list's line and no V10", () => {
+    expect(errs(HASHED("ledger: {hash_columns: [x, x]}", ""))).toEqual([
+      ["V03", 2, 'top level: invalid hash_columns "["x","x"]"'],
+    ]);
+  });
+
+  it("names that differ only in case are two columns", () => {
+    const src = HASHED(
+      "ledger: {hash_columns: [Status, status]}",
+      ', hashes: {Status: "sha256:<...>", status: "sha256:<...>"}',
+    );
+    expect(run(src).ok).toBe(true);
+  });
+});
+
+describe("a hash column called __proto__", () => {
+  it("keeps its hash as an own property", () => {
+    const r = run(
+      HASHED("ledger: {hash_columns: [__proto__]}", ', hashes: {__proto__: "sha256:<...>"}'),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const source = r.rules.rules[0]?.source;
+    if (source?.kind !== "ledger_row") throw new Error("expected a ledger_row source");
+    expect(Object.getOwnPropertyNames(source.hashes)).toEqual(["__proto__"]);
+    expect(Object.getOwnPropertyDescriptor(source.hashes, "__proto__")?.value).toBe("sha256:<...>");
+  });
+});

@@ -313,6 +313,20 @@ describe("duplicate keys (V16)", () => {
   });
 });
 
+describe("keys inside keys", () => {
+  it("a duplicate inside a mapping key is named by its key", () => {
+    expect(errs(load('? {a: x, "a": y}\n: z\n'))).toEqual([
+      { code: "V16", line: 1, message: 'duplicate key "a"' },
+    ]);
+  });
+
+  it("a key that is not a string is left out of the value", () => {
+    const r = ok(load("a: 1\n? [b]\n: 2\n__proto__: 3\n"));
+    expect(Object.getOwnPropertyNames(r.value)).toEqual(["a", "__proto__"]);
+    expect(r.nonStringKeys).toEqual([{ parent: "", name: "[ b ]", line: 2 }]);
+  });
+});
+
 describe("invalid YAML (V20)", () => {
   it("a tab used for indentation", () => {
     const src = "a:\n\tb: 1\n";

@@ -87,6 +87,16 @@ function isNonBlank(v: unknown): v is string {
   return typeof v === "string" && v.trim() !== "";
 }
 
+// A non-empty list of non-blank strings, each listed once (DESIGN.md 1.7).
+function validHashColumns(v: unknown): v is string[] {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.every(isNonBlank) &&
+    new Set(v).size === v.length
+  );
+}
+
 function validDate(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m === null) return false;
@@ -128,6 +138,12 @@ export function validateRules(
   loaded: Extract<LoadResult, { ok: true }>,
 ): ValidateResult {
   const { nodes, keyLines } = loaded;
+  const nonString = new Map<string, { name: string; line: number }[]>();
+  for (const k of loaded.nonStringKeys) {
+    const list = nonString.get(k.parent) ?? [];
+    list.push(k);
+    nonString.set(k.parent, list);
+  }
   const errors: ValidationError[] = [];
 
   const add = (code: string, line: number, message: string): void => {
@@ -148,6 +164,9 @@ export function validateRules(
       } else if (!allowed.includes(k)) {
         add("V02", line, `unknown key "${k}" in ${label}`);
       }
+    }
+    for (const k of nonString.get(m.path) ?? []) {
+      add("V02", k.line, `unknown key "${k.name}" in ${label}`);
     }
   };
 
@@ -340,7 +359,12 @@ export function validateRules(
     for (const col of hashColumns ?? []) {
       const h = hm[col];
       if (typeof h === "string" && h.startsWith(HASH_PREFIX)) {
-        hashes[col] = h;
+        Object.defineProperty(hashes, col, {
+          value: h,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       } else {
         add(
           "V10",
@@ -355,6 +379,9 @@ export function validateRules(
         if (!hashColumns.includes(k)) {
           add("V02", keyLine(join(hPath, k), hLine), `unknown key "${k}" in ${label}`);
         }
+      }
+      for (const k of nonString.get(hPath) ?? []) {
+        add("V02", k.line, `unknown key "${k.name}" in ${label}`);
       }
     }
     return ok ? { kind, row: must(row), hashes } : undefined;
@@ -743,8 +770,8 @@ export function validateRules(
       }
       if (has(lv, "hash_columns")) {
         const hc = lv["hash_columns"];
-        if (Array.isArray(hc) && hc.length > 0 && hc.every(isNonBlank)) {
-          next.hash_columns = hc as string[];
+        if (validHashColumns(hc)) {
+          next.hash_columns = hc;
         } else {
           invalid("top level", "hash_columns", hc, valueLine("ledger.hash_columns", lLine));
           ok = false;
@@ -762,10 +789,7 @@ export function validateRules(
     const lv = root["ledger"];
     if (has(root, "ledger") && isObj(lv) && has(lv, "hash_columns")) {
       const hc = lv["hash_columns"];
-      hashColumns =
-        Array.isArray(hc) && hc.length > 0 && hc.every(isNonBlank)
-          ? (hc as string[])
-          : undefined;
+      hashColumns = validHashColumns(hc) ? hc : undefined;
     }
   }
 
