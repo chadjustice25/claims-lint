@@ -9,7 +9,7 @@ import {
   parseDocument,
   stringify,
 } from "yaml";
-import type { Document, Pair, YAMLError } from "yaml";
+import type { Document, YAMLError } from "yaml";
 
 // Rules-file loader (DESIGN.md 1.1). Reads a YAML file and returns its plain
 // value plus the source line of every node. It does not check the rules' shape.
@@ -220,47 +220,55 @@ export function loadRulesFile(path: string): LoadResult {
 
   // A key is a string when its node is a scalar that the core schema reads as
   // a string. Every other key (a list, a mapping, a null, boolean or number) is
-  // decided here from the pair itself, left out of the converted value, and
-  // reported by the validator as an unknown key.
-  const removed = new Map<unknown, { name: string; key: unknown }[]>();
+  // left out of the converted value and reported by the validator as an
+  // unknown key; `walkInto` records it from the document, which is not changed.
   const keyName = (key: unknown): string => {
     if (isScalar(key)) return key.source ?? String(key.value);
     return stringify(key, { collectionStyle: "flow", lineWidth: 0 })
       .trimEnd()
       .replace(/\n */g, " ");
   };
-  const prune = (node: unknown): void => {
-    if (isMap(node)) {
-      const keep: Pair[] = [];
-      const gone: { name: string; key: unknown }[] = [];
-      for (const pair of node.items) {
-        const k = pair.key;
-        if ((isScalar(k) && typeof k.value !== "string") || isMap(k) || isSeq(k)) {
-          gone.push({ name: keyName(k), key: k });
-        } else {
-          keep.push(pair);
-          prune(pair.value);
-        }
+  const isNonString = (key: unknown): boolean =>
+    (isScalar(key) && typeof key.value !== "string") || isMap(key) || isSeq(key);
+
+  // Maps become plain objects holding only their string keys. A value that
+  // aliases share is converted once and stays shared.
+  const plain = (v: unknown, memo: Map<object, unknown>): unknown => {
+    if (typeof v !== "object" || v === null) return v;
+    const seen = memo.get(v);
+    if (seen !== undefined) return seen;
+    if (v instanceof Map) {
+      const out: Record<string, unknown> = {};
+      memo.set(v, out);
+      for (const [k, val] of v) {
+        if (typeof k !== "string") continue;
+        Object.defineProperty(out, k, {
+          value: plain(val, memo),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
-      if (gone.length > 0) {
-        node.items = keep;
-        removed.set(node, gone);
-      }
-    } else if (isSeq(node)) {
-      for (const item of node.items) prune(item);
+      return out;
     }
+    if (Array.isArray(v)) {
+      const out: unknown[] = [];
+      memo.set(v, out);
+      for (const item of v) out.push(plain(item, memo));
+      return out;
+    }
+    return v;
   };
 
   let value: unknown = null;
   if (errors.length === 0) {
     try {
-      prune(doc.contents);
-      // Only string keys are left, so toJS has nothing to warn about; the
-      // guard stays in case it ever does (the CLI writes to stdout only).
+      // With mapAsMap no key is stringified, so nothing warns; the guard
+      // stays in case it ever does (the CLI writes to stdout only).
       const warn = process.emitWarning;
       process.emitWarning = () => {};
       try {
-        value = doc.toJS();
+        value = plain(doc.toJS({ mapAsMap: true }), new Map());
       } finally {
         process.emitWarning = warn;
       }
@@ -326,16 +334,17 @@ export function loadRulesFile(path: string): LoadResult {
     nodes.set(p, { line });
     if (isMap(node)) {
       open.add(node);
-      for (const { name, key } of removed.get(node) ?? []) {
-        const start = (key as { range?: [number, number, number] | null }).range?.[0];
-        nonStringKeys.push({
-          parent: p,
-          name,
-          line: forced ?? (start !== undefined ? lineAt(start) : line),
-        });
-      }
       for (const pair of node.items) {
         const key = pair.key;
+        if (isNonString(key)) {
+          const start = (key as { range?: [number, number, number] | null }).range?.[0];
+          nonStringKeys.push({
+            parent: p,
+            name: keyName(key),
+            line: forced ?? (start !== undefined ? lineAt(start) : line),
+          });
+          continue;
+        }
         const name = isScalar(key) ? String(key.value) : String(key);
         const childPath = p === "" ? name : `${p}.${name}`;
         const keyStart =

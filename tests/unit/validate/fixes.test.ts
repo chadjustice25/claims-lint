@@ -456,6 +456,26 @@ describe("a key that is not a string", () => {
   });
 });
 
+describe("an anchor under a key that is not a string", () => {
+  it("in the key still resolves, so every other error is reported", () => {
+    const src = BASE + "? [&x a]\n: 1\nzz: *x\n";
+    const l = BASE.split("\n").length;
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "[ &x a ]" in top level'],
+      ["V02", l + 2, 'unknown key "zz" in top level'],
+    ]);
+  });
+
+  it("in the value still resolves, so every other error is reported", () => {
+    const src = BASE + "? [a]\n: &y {k: v}\nqq: *y\n";
+    const l = BASE.split("\n").length;
+    expect(errs(src)).toEqual([
+      ["V02", l, 'unknown key "[ a ]" in top level'],
+      ["V02", l + 2, 'unknown key "qq" in top level'],
+    ]);
+  });
+});
+
 describe("hash_columns listing a name twice", () => {
   it("is one V03 at the list's line and no V10", () => {
     expect(errs(HASHED("ledger: {hash_columns: [x, x]}", ""))).toEqual([

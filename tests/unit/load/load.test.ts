@@ -327,6 +327,12 @@ describe("keys inside keys", () => {
   });
 });
 
+describe("an anchor inside a key that is not a string", () => {
+  it("still resolves for an alias elsewhere", () => {
+    expect(ok(load("? [&x a]\n: 1\nzz: *x\n")).value).toEqual({ zz: "a" });
+  });
+});
+
 describe("invalid YAML (V20)", () => {
   it("a tab used for indentation", () => {
     const src = "a:\n\tb: 1\n";
