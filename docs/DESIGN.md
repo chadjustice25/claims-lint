@@ -63,6 +63,7 @@ Built-in knowledge is limited to text mechanics: Unicode normalisation (§4.2), 
 - YAML 1.2 core schema, so `no`, `on` and `yes` stay strings and dates stay strings (T-VAL, V17).
 - Duplicate keys in any mapping are an error, not "last one wins" (V16; T-ADV-08).
 - Unknown keys are an error, so a typo such as `ledger_rwo` cannot silently disable a field (V02).
+- Every key is a string. A key that YAML reads as something else is an unknown key (V02) at its own line, in any mapping, even where any name would do, as under `source.hashes`. That covers a list or mapping used as a key (`? [a, b]`) and a plain key that the core schema reads as null, a boolean or a number (`null`, `~`, `TRUE`, `0x10`, `1.0`). The message prints such a key as the file writes it, not as YAML reads it: `TRUE` stays `TRUE` and `0x10` stays `0x10`. A list or mapping is printed in YAML's flow form on one line, so `? [a, b]` prints as `[ a, b ]`. Such a key never matches a known key or a column name, two equal list or mapping keys are two V02s, and nothing under such a key is checked. Quoting a key makes it a string: `"1.0":` is the key `1.0`.
 - The file is UTF-8. A BOM is accepted and ignored.
 - Anchors and aliases are allowed. An alias (`*name`) is validated as if the value it names were written where the alias stands, and an error inside that value is reported at the alias's line. A merge key (`<<`) is not part of the core schema, so it is an unknown key (V02).
 - Numbers are read as double-precision values. Digits beyond that precision are not seen: `1.0000000000000001` is read as `1`.
@@ -169,6 +170,7 @@ Cases the table leaves open are decided as follows:
 - **`near` without `terms`**, or with an empty list, is V05 with the field written `near.terms`: `<id>: "near.terms" must be a non-empty list of terms`.
 - **`against` follows the rule's case setting** (§4.5). On a case-insensitive rule, `against: ["spanish"]` names the `near` term `Spanish`. On a `case: sensitive` rule the two must be spelled the same, and a difference in case is V13.
 - **`regex` under `source.hashes`.** A `regex` key is V05 wherever a rule's own keys are checked. The keys under `source.hashes` are column names: one that `ledger.hash_columns` does not list is V02 whatever it is called, and a listed column may be called `regex`.
+- **`ledger.hash_columns`** is a non-empty list of non-blank strings, each listed once. Names are compared exactly as written, so `Status` and `status` are two columns. Anything else, including a name listed twice, is V03 `top level: invalid hash_columns "<value>"` at the list's line. Then no hash is checked against the list: no rule gets a V10 for a missing hash, or a V02 for a key under `source.hashes`. The other `ledger` fields do not change which columns are checked.
 - **V15's "names a different rule"** means that the reason's first word, up to the first space, is a rule id other than the rule's own. `JD-002 forbidden term "x"` in a `JD-001` fixture is V15; `JD-002: x` is not, because its first word ends in a colon.
 
 The `<detail>` of V13 and V19 is always one of these phrases:
