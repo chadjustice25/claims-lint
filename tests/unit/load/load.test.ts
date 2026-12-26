@@ -524,14 +524,30 @@ describe("an alias used as a key", () => {
     expect(r.nonStringKeys).toEqual([{ parent: "", name: "*s", line: 3 }]);
   });
 
-  it("with no anchor is still V20", () => {
-    expect(errs(load("a: 1\n*nope : 2\n"))).toEqual([
-      {
-        code: "V20",
-        line: 1,
-        message: "invalid YAML: Unresolved alias (the anchor must be set before the alias): nope",
-      },
-    ]);
+  it("with no anchor, or one set only later, is still V20", () => {
+    for (const src of ["a: 1\n*nope : 2\n", "a: 1\n*nope : &nope 2\n"]) {
+      expect(errs(load(src))).toEqual([
+        {
+          code: "V20",
+          line: 1,
+          message: "invalid YAML: Unresolved alias (the anchor must be set before the alias): nope",
+        },
+      ]);
+    }
+  });
+
+  it("may name the mapping it is in", () => {
+    const r = ok(load("m: &m\n  *m : 1\n  b: 2\n"));
+    expect(r.value).toEqual({ m: { b: 2 } });
+    expect(r.nonStringKeys).toEqual([{ parent: "m", name: "*m", line: 2 }]);
+  });
+
+  // Searching the document once per alias key took about 37 s here; the
+  // runner's 5 s limit fails that, with room to spare for a slow machine.
+  it("8,000 of them load without a search of the document for each", () => {
+    const n = 8000;
+    const src = "k: &k zz\n" + Array.from({ length: n }, (_, i) => `m${i}: { *k : x }\n`).join("");
+    expect(ok(load(src)).nonStringKeys).toHaveLength(n);
   });
 });
 

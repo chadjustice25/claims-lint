@@ -296,12 +296,18 @@ export function loadRulesFile(path: string): LoadResult {
         // whose alias keys (when their anchor exists) are one placeholder that
         // `plain` drops. An alias with no anchor stays, so toJS still reports
         // it, and the alias-expansion limit still applies to every alias that
-        // is converted: a dropped key is never expanded.
+        // is converted: a dropped key is never expanded. `visit` goes in
+        // document order, so `anchors` holds those set before each key;
+        // resolving each alias would search the whole document every time.
         const copy = doc.clone();
         const dropped = new Scalar({});
+        const anchors = new Set<string>();
         visit(copy, {
+          Node(_, node) {
+            if (!isAlias(node) && node.anchor !== undefined) anchors.add(node.anchor);
+          },
           Pair(_, pair) {
-            if (isAlias(pair.key) && pair.key.resolve(copy) !== undefined) {
+            if (isAlias(pair.key) && anchors.has(pair.key.source)) {
               pair.key = dropped;
             }
           },
