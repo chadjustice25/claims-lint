@@ -15,7 +15,8 @@
   "src/rules/validate.ts",
   "tests/unit/load/load.test.ts",
   "tests/unit/validate/",
-  "tests/cli/validate.test.ts"
+  "tests/cli/validate.test.ts",
+  "schema/rules.v1.json"
  ],
  "forbids": [
   "checks/",
@@ -23,7 +24,6 @@
   ".harness/",
   "package.json",
   "package-lock.json",
-  "schema/",
   "scripts/",
   "examples/",
   "src/cli.ts",
@@ -37,6 +37,8 @@
   "docs/reviews/m0-012_verification.md",
   "docs/reviews/m0-012_gpt-6.2-astra_A.md",
   "docs/reviews/m0-012_gpt-6.2-astra_B.md",
+  "docs/reviews/m0-013_verification.md",
+  "docs/reviews/m0-013_gemini-4-carbon-high_A.md",
   "src/rules/load.ts",
   "src/rules/validate.ts",
   "tests/unit/load/load.test.ts",
@@ -52,7 +54,7 @@
  "review_tier": "P2",
  "parallel_safe": false,
  "budget": {
-  "max_attempts": 2,
+  "max_attempts": 3,
   "max_tokens": null,
   "max_budget_usd": null
  },
@@ -68,6 +70,7 @@ Close the seven defects that the review of 012 found in the rules-file loader an
 - `checks/npm-check.sh`: the gate.
 - `docs/reviews/m0-012_verification.md`: the seven findings, their verdicts and the maintainer's decisions.
 - `docs/reviews/m0-012_gpt-6.2-astra_A.md` (A-F1 to A-F5) and `docs/reviews/m0-012_gpt-6.2-astra_B.md` (B-F1, B-F2): each finding with the script that shows it and its output today.
+- For the fix round: `docs/reviews/m0-013_verification.md` and `docs/reviews/m0-013_gemini-4-carbon-high_A.md` (A-F1 to A-F4 and A-F7, each with its script).
 - `src/rules/load.ts`: `loadRulesFile`, `keyAt`, and `walk` / `walkInto`, which record each node's and key's line.
 - `src/rules/validate.ts`: `checkKeys`, the `hashes` loop in `sourceAt`, and the `ledger` block with the hash-column block after it.
 - `tests/unit/load/load.test.ts`, `tests/unit/validate/fixes.test.ts` and `tests/cli/validate.test.ts`: the tests you add to, and their helpers.
@@ -78,6 +81,7 @@ Close the seven defects that the review of 012 found in the rules-file loader an
 - `tests/unit/load/load.test.ts`
 - `tests/unit/validate/` (add tests; do not weaken or delete an existing one)
 - `tests/cli/validate.test.ts` (add tests only)
+- `schema/rules.v1.json` (fix round only, step 4)
 
 Nothing else.
 
@@ -113,6 +117,30 @@ Nothing else.
 - Your sandbox has no network. `npm ci --offline --no-audit` installs from the local package cache, and this order adds no dependency. If the install reports a missing package, stop and say so; do not try another way to fetch it. The dependency audit is run outside the worker's sandbox, before the merge.
 - The gate script lives in the main checkout, never your worktree, but it judges the current directory: run it from your worktree's root, as the Done-when command shows.
 - Use Node 24.22.3. If your shell refuses `source ~/.nvm/nvm.sh`, put `$HOME/.nvm/versions/node/v24.22.3/bin` first on `PATH` in each command instead.
+
+## Fix round (attempt 3)
+An independent review of this branch at `000a4e7` (`docs/reviews/m0-013_verification.md`) found two regressions, A-F2 and A-F3, and older defects with the same cause. The maintainer decided on 2026-12-26 to close them here, before the merge. DESIGN.md §1.1 and §1.7 are updated with that decision and are the specification. For this round the order also owns `schema/rules.v1.json`.
+
+1. **Tags** (A-F1, A-F4, half of A-F3; `src/rules/load.ts`). Pass `resolveKnownTags: false` to `parseDocument`, so every tag outside the core schema is the parser's own `Unresolved tag` error, V20 at its line. Tests in `load.test.ts`: one table with one case for each of `x: !!binary aGk=`, `!!merge <<: { a: 1 }`, `x: !!omap [a: 1]`, `x: !!pairs [a: 1]`, `x: !!set {a, b}` and `x: !!timestamp 2026-01-01`, each exactly one V20 at its own line, `invalid YAML: Unresolved tag: tag:yaml.org,2002:<name>`; and one file using all seven core tags as values, which loads.
+2. **An alias used as a key** (A-F2; `src/rules/load.ts`). It is never a string key, whatever it names, a string included. It goes into `nonStringKeys` as `*<name>` at its own line, it is absent from the converted value, and nothing under it is walked. Today `toJS` has already replaced such a key with the value it names, so the converted value cannot tell `*s : x` (where `&s foo`) from `foo: x`. Decide from the document's pairs instead. Two things must keep working: an alias with no anchor and a file with too many alias expansions are still V20, as `toJS` reports them today; and an alias to a collection it is inside still loads as it does today.
+   Tests in `fixes.test.ts`, each appended to a valid file at the top level, asserting code, line and message of every error:
+   - `x-n: &n 5` / `*n : x`: V02 `unknown key "x-n" in top level` and V02 `unknown key "*n" in top level`, one at each line;
+   - `x-t: &t [a]` / `? *t` / `: x`: the same two, for `x-t` and `*t`;
+   - `x-s: &s foo` / `*s : x`: the same two, for `x-s` and `*s`, and nothing about `foo`.
+   And in `load.test.ts`: for `foo: 1` / `x: &s foo` / `*s : 2`, the converted value is exactly `{ foo: 1, x: "foo" }`.
+3. **Printing a list or mapping key** (the rest of A-F3, and A-F7; `src/rules/load.ts`). An alias inside such a key prints as `*name` wherever its anchor stands, and no comment on or inside the key is printed. Do not change the parsed document: work on a copy if you need to remove anything. Text inside a quoted string is kept exactly, `#` and double spaces included. Tests in `fixes.test.ts`, each at the top level with the full error list:
+   - `x-n: &x a` / `? [*x]` / `: y`: V02 for `x-n`, and V02 `unknown key "[ *x ]" in top level` at its line;
+   - `? [a, b] # c` / `: x`; then `? # d` / `  [a, b]` / `: x`; then `? [a, # e` / `  b]` / `: x`: each exactly one V02, `unknown key "[ a, b ]" in top level`, at the line where the list starts;
+   - `? ["a  # b", c]` / `: x`: exactly one V02, `unknown key "[ "a  # b", c ]" in top level`.
+4. **The JSON schema** (reply B, question 5; `schema/rules.v1.json`). `hash_columns` gets `"uniqueItems": true`, and its items get `"pattern": "\\S"` beside `minLength`. Test in `validate.test.ts`: the `hash_columns` object equals the full expected object.
+
+Known, and not to be fixed: the message texts of B-F1, B-F2 and B-F3 (DESIGN.md §1.7 now describes them), A-F5 (§1.1 describes it) and A-F6 for a duplicate empty key.
+
+Done when, for this round:
+- [ ] The tests of steps 1 to 4 fail on this branch as it was before your commit. Check it once, as in Done when below but with `000a4e7` in place of `main` and `schema/rules.v1.json` as a third file, and report which tests failed.
+- [ ] Every item under "Done when" below still holds, the seven reviewer cases of 012 included.
+- [ ] `npm run build`, then `node dist/cli.js validate --rules` on both files under `examples/` prints `PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)`.
+- [ ] One new commit on `task/013-key-fixes`, with the trailer step 5 asks for and no session link.
 
 ## Done when
 - [ ] `npm ci --offline --no-audit` exits 0 and `npm run check` exits 0.

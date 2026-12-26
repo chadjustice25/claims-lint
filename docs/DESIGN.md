@@ -63,9 +63,10 @@ Built-in knowledge is limited to text mechanics: Unicode normalisation (§4.2), 
 - YAML 1.2 core schema, so `no`, `on` and `yes` stay strings and dates stay strings (T-VAL, V17).
 - Duplicate keys in any mapping are an error, not "last one wins" (V16; T-ADV-08).
 - Unknown keys are an error, so a typo such as `ledger_rwo` cannot silently disable a field (V02).
-- Every key is a string. A key that YAML reads as something else is an unknown key (V02) at its own line, in any mapping, even where any name would do, as under `source.hashes`. That covers a list or mapping used as a key (`? [a, b]`) and a plain key that the core schema reads as null, a boolean or a number (`null`, `~`, `TRUE`, `0x10`, `1.0`). The message prints such a key as the file writes it, not as YAML reads it: `TRUE` stays `TRUE` and `0x10` stays `0x10`. A list or mapping is printed in YAML's flow form on one line, so `? [a, b]` prints as `[ a, b ]`. Such a key never matches a known key or a column name, two equal list or mapping keys are two V02s, and nothing under such a key is checked. Quoting a key makes it a string: `"1.0":` is the key `1.0`.
+- Every key is a string. A key that YAML reads as something else is an unknown key (V02) in any mapping that is checked, even where any name would do, as under `source.hashes`. It is reported at its own line or, inside an alias, at the alias's line. That covers a list or mapping used as a key (`? [a, b]`), an alias used as a key (`*name : x`) whatever it names, and a key that the core schema reads as null, a boolean or a number (`null`, `~`, `TRUE`, `0x10`, `1.0`). The message prints such a key as the file writes it, not as YAML reads it: `TRUE` stays `TRUE`, `0x10` stays `0x10` and an alias stays `*name`. An anchor, a tag or quotes on such a scalar key are not printed. A list or mapping is printed in YAML's flow form on one line and without comments, so `? [a, b]` prints as `[ a, b ]`. Such a key never matches a known key or a column name, two equal list or mapping keys are two V02s, and nothing under such a key is checked. Quoting a key that has no tag makes it a string: `"1.0":` is the key `1.0`, while `!!float "1.0":` is a number.
 - The file is UTF-8. A BOM is accepted and ignored.
 - Anchors and aliases are allowed. An alias (`*name`) is validated as if the value it names were written where the alias stands, and an error inside that value is reported at the alias's line. A merge key (`<<`) is not part of the core schema, so it is an unknown key (V02).
+- The only tags are the core schema's own: `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!seq` and `!!map`. Any other tag is V20, YAML 1.1's `!!binary`, `!!merge`, `!!omap`, `!!pairs`, `!!set` and `!!timestamp` included.
 - Numbers are read as double-precision values. Digits beyond that precision are not seen: `1.0000000000000001` is read as `1`.
 
 ### 1.2 Top level
@@ -161,7 +162,7 @@ V-codes V01 to V17, V19 and V20 check the file's shape only. Every error is repo
 
 Cases the table leaves open are decided as follows:
 
-- **A missing or blank required string.** A rule without `message` or `source`, a `ledger_row` source without `row`, an `external` source without `ref`, a fixture without `text` and a must_fail fixture without `reason` are each V03, with the key's own name as `<field>` and an empty value: `<id>: invalid message ""`, `<id>: invalid row ""`. The line is the line where the mapping that lacks the key starts. A value that is present but blank, or not a string, is V03 too, at the value's line. The message prints the value as YAML reads it, not as the file spells it: `0x10` prints as `16`, `~` as `null`, and a list or mapping as JSON. A missing `type`, `severity` or `status` is reported the same way.
+- **A missing or blank required string.** A rule without `message` or `source`, a `ledger_row` source without `row`, an `external` source without `ref`, a fixture without `text` and a must_fail fixture without `reason` are each V03, with the key's own name as `<field>` and an empty value: `<id>: invalid message ""`, `<id>: invalid row ""`. The line is the line where the mapping that lacks the key starts. A value that is present but blank, or not a string, is V03 too, at the value's line. The message prints the value as YAML reads it, not as the file spells it: `0x10` prints as `16`, `~` as `null`, and a list or mapping as JSON. Keys that are not strings (§1.1) are left out of a mapping printed this way. A missing `type`, `severity` or `status` is reported the same way.
 - **V02's label.** An unknown key inside `ledger` or `defaults` is `in top level`. An unknown key anywhere inside a rule, at any depth, is `in <that rule's id>`. That includes a second key beside `section` in a `lines` selector: `{ section: "References", x: 1 }` is V02 for `x`. A selector mapping with no `section` key is not a known mapping at all, and is V19 `unknown selector` (below).
 - **V13's `<n>`** is the entry's position in the rule's `allow` list, counting from 1.
 - **A `ceiling` rule without `max`** is V14, `<id>: max out of range`, at the rule's line.
@@ -191,10 +192,10 @@ The `<detail>` of V13 and V19 is always one of these phrases:
 | V19 | both `only` and `skip` | `both "only" and "skip"` |
 | V19 | neither `only` nor `skip` | `needs "only" or "skip"` |
 | V19 | `only` or `skip` is not a non-empty list | `"<only or skip>" must be a non-empty list of selectors` |
-| V19 | a selector other than `dated`, `top_block` or a mapping with a `section` key (§2.5) | `unknown selector "<selector>"`, where `<selector>` is the value as YAML reads it (`0x10` prints as `16`, a list as JSON) or, for a mapping, its keys joined by `, ` (`{}` when it has none) |
+| V19 | a selector other than `dated`, `top_block` or a mapping with a `section` key (§2.5) | `unknown selector "<selector>"`, where `<selector>` is the value as YAML reads it (`0x10` prints as `16`, a list as JSON) or, for a mapping, its string keys joined by `, ` (`{}` when it has none) |
 | V19 | `section` with a heading that is blank or not a string | `section needs a non-empty heading` |
 
-Known limit: the loader finds each node's line by a dotted path (`rules[0].source.hashes.Status`), so a mapping key that itself contains `.` or `[` could give two nodes the same path, and an error on one would be reported at the other's line. No key the schema names contains either character, so a valid file reaches the limit only through a hash column named with `.` or `[` (§1.2). An invalid file can reach it through any key it writes: an unknown key `x.y` beside a key `x` that holds a mapping with a key `y` is reported at that inner `y`'s line.
+Known limit: the loader finds each node's line by a dotted path (`rules[0].source.hashes.Status`), so a mapping key that itself contains `.` or `[` could give two nodes the same path, and an error on one would be reported at the other's line. No key the schema names contains either character, so a valid file reaches the limit only through a hash column named with `.` or `[` (§1.2). An invalid file can reach it through any key it writes: an unknown key `x.y` beside a key `x` that holds a mapping with a key `y` is reported at that inner `y`'s line, and a key that is not a string under a top-level key named `rules[0]` is reported a second time, in the first rule.
 
 ### 1.8 Worked example: the fictional ledger "Jane Doe"
 
@@ -1118,7 +1119,7 @@ Each is a file under `tests/adversarial/` with an `.expected` file. All use Jane
 ```
 claims-lint/
   README.md                 # what it does, who will use it (Proofline), how to run, "What this does not do" (L1 to L9), how this was built
-  LICENSE                   # placeholder until a licence is chosen (9.5)
+  LICENSE                   # MIT (9.5)
   package.json              # "private": true until a publish decision; bin: claims-lint
   package-lock.json
   tsconfig.json
@@ -1189,7 +1190,7 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - npx claims-lint drift --rules examples/wrenfield-aq/rules.yaml
 - node scripts/check-deps.js
 - secret scan over full history (gitleaks, version pinned)
-- scripts/public-readiness.sh --ci                      # P1, P2 (report only before M4), P3, P7, P11, P13, P14
+- scripts/public-readiness.sh --ci                      # P1, P2, P3, P7, P11, P13, P14
                                                         # (P4, P5, P6, P12, P16 need private inputs: local only)
 ```
 
@@ -1200,15 +1201,9 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - The expected-FAIL step means CI shows the gate rejecting bad input on every run, not only passing.
 - Steps for commands that do not exist yet are added in the milestone that builds them; CI never runs a command that is expected to be missing.
 
-### 9.5 Licence placeholder
+### 9.5 Licence
 
-Until a licence is chosen, `LICENSE` contains exactly:
-
-```
-PLACEHOLDER: no licence has been chosen yet. Until this file is replaced, no rights are granted.
-```
-
-P2 fails while that line is present, so M4 cannot complete with the placeholder in place.
+MIT, chosen by the maintainer on 2026-12-26. `LICENSE` holds the standard MIT text with the line `Copyright (c) 2026 Chad Justice`, and `package.json` says `"license": "MIT"`. P2 checks that the file exists and is not the placeholder that stood there before.
 
 ### 9.6 Public-readiness checklist
 
@@ -1239,7 +1234,9 @@ Making the repo public and setting its visibility are the maintainer's actions. 
 
 ## 10. Milestones
 
-Every milestone after M0 also requires the previous milestones' commands to still pass. Each milestone is split into work orders in `docs/tasks/`; every work order's gate is `npm run check`, and its "Done when" adds the milestone commands it makes true.
+**Order.** The maintainer decided on 2026-12-26 that the first public release is a working `check`. The milestones are built in the order M0, M1, M3, M4, and M2 follows as a later public release. The names stay, because work orders and reviews cite them. `ceiling` moves from M2 to M1: both shipped examples hold a `ceiling` rule, so without it `check` could not run either of them. Until M2, `--mutate`, `explain` and `drift` are unknown commands or flags (exit 3), the examples' hashes stay the `sha256:<...>` placeholders, and the README says so.
+
+Every milestone after M0 also requires the commands of the milestones built before it to still pass. Each milestone is split into work orders in `docs/tasks/`; every work order's gate is `npm run check`, and its "Done when" adds the milestone commands it makes true.
 
 ### M0: schema and `validate`
 
@@ -1252,31 +1249,31 @@ npx claims-lint validate --rules examples/wrenfield-aq/rules.yaml    # exit 0; l
 scripts/expect-all.sh tests/invalid                                  # every active V-code but V18 exits 3 with its exact line
 ```
 
-### M1: text pipeline, line filters, `forbid`, `require_with`, `allow`, `check`, `selftest`
+### M1: text pipeline, line filters, all three rule types, `allow`, `check`, `selftest`
 
-Scope: §2 (line filters included), §3, §4.1 to §4.9, §4.12, §5 (text and JSON output, exit codes, NSZ), §6.1, §6.2, §6.4, §6.5 (`tests/meta` only), and V18. A `ceiling` rule is rejected by `check` with ERROR `rule type "ceiling" not implemented`, so a partial engine cannot pass a full rules file; `selftest --only` runs only the rules it names.
+Scope: §2 (line filters included), §3, §4, §5 without `explain` and `drift` (text and JSON output, exit codes, NSZ), §6.1, §6.2, §6.4, §6.5 (`tests/meta` only), V18, and the adversarial cases of §8.2. Until `ceiling` works, `check` and `selftest` reject a `ceiling` rule with ERROR `rule type "ceiling" not implemented`, so a partial engine cannot pass a full rules file; `selftest --only` runs only the rules it names.
 Done when:
 ```
 npm test
 npx claims-lint validate --rules examples/jane-doe/rules.yaml        # still exit 0, V18 now included
-npx claims-lint selftest --rules examples/jane-doe/rules.yaml --only JD-001,JD-002,JD-004,JD-007   # exit 0
-npx claims-lint selftest --rules examples/wrenfield-aq/rules.yaml --only WL-001,WL-003,WL-004      # exit 0
-scripts/expect-all.sh tests/meta tests/no-silent-zero tests/adversarial/m1
-scripts/expect.sh tests/golden/bad-resume.m1.expected -- \
-  npx claims-lint check examples/jane-doe/samples/bad-resume.md --rules tests/fixtures/rules.m1.yaml
+npx claims-lint selftest --rules examples/jane-doe/rules.yaml        # exit 0
+npx claims-lint selftest --rules examples/wrenfield-aq/rules.yaml    # exit 0
+scripts/expect-all.sh tests/meta tests/no-silent-zero tests/adversarial
+scripts/expect.sh tests/golden/bad-resume.expected -- \
+  npx claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml
+scripts/expect.sh tests/golden/product-page.expected -- \
+  npx claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
 ```
 
-### M2: `ceiling`, mutation check, `explain`, `drift`
+### M2: mutation check, `explain`, `drift` (after the first public release)
 
-Scope: §4.10, §6.3, §7, `explain`, the remaining adversarial cases. Both examples' hashes are stamped here with `drift --stamp`, the first time a tool exists that computes them.
+Scope: §6.3, §7, `explain`. Both examples' hashes are stamped here with `drift --stamp`, the first time a tool exists that computes them.
 Done when:
 ```
 npm test
 npx claims-lint selftest --rules examples/jane-doe/rules.yaml --mutate     # exit 0; last line ends "0 survived"
 npx claims-lint selftest --rules examples/wrenfield-aq/rules.yaml --mutate # exit 0; last line ends "0 survived"
-scripts/expect.sh tests/golden/product-page.expected -- \
-  npx claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
-scripts/expect-all.sh tests/mutation-meta tests/drift tests/adversarial
+scripts/expect-all.sh tests/mutation-meta tests/drift
 npx claims-lint drift --rules examples/jane-doe/rules.yaml                 # exit 0
 npx claims-lint drift --rules examples/wrenfield-aq/rules.yaml             # exit 0
 npx claims-lint explain JD-004 --rules examples/jane-doe/rules.yaml        # exit 0; last line "PASS claims-lint explain: JD-004"
@@ -1286,7 +1283,7 @@ npx claims-lint explain JD-004 --rules examples/jane-doe/rules.yaml        # exi
 
 The maintainer runs the tool on private text with a private rules file, outside this repository. Nothing in this repo is built or changed for it, apart from `scripts/triage-complete.js`, whose job is given in its own work order.
 
-### M4: public readiness
+### M4: public readiness (the first public release)
 
 Scope: README, licence, CI, §9.6.
 Done when:
