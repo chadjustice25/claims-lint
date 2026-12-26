@@ -486,6 +486,55 @@ rules:
   });
 });
 
+describe("tags outside the core schema (V20)", () => {
+  const CASES: [string, string][] = [
+    ["x: !!binary aGk=\n", "binary"],
+    ["!!merge <<: { a: 1 }\n", "merge"],
+    ["x: !!omap [a: 1]\n", "omap"],
+    ["x: !!pairs [a: 1]\n", "pairs"],
+    ["x: !!set {a, b}\n", "set"],
+    ["x: !!timestamp 2026-01-01\n", "timestamp"],
+  ];
+  for (const [src, name] of CASES) {
+    it(`!!${name} is one V20 at its line`, () => {
+      expect(errs(load("a: 1\n" + src))).toEqual([
+        {
+          code: "V20",
+          line: 2,
+          message: `invalid YAML: Unresolved tag: tag:yaml.org,2002:${name}`,
+        },
+      ]);
+    });
+  }
+
+  it("the seven core tags load", () => {
+    const r = ok(
+      load(
+        "a: !!str 1\nb: !!int 2\nc: !!float 3.5\nd: !!bool true\ne: !!null ~\nf: !!seq [1]\ng: !!map {h: 1}\n",
+      ),
+    );
+    expect(r.value).toEqual({ a: "1", b: 2, c: 3.5, d: true, e: null, f: [1], g: { h: 1 } });
+  });
+});
+
+describe("an alias used as a key", () => {
+  it("is left out of the converted value, even when it names a string", () => {
+    const r = ok(load("foo: 1\nx: &s foo\n*s : 2\n"));
+    expect(r.value).toEqual({ foo: 1, x: "foo" });
+    expect(r.nonStringKeys).toEqual([{ parent: "", name: "*s", line: 3 }]);
+  });
+
+  it("with no anchor is still V20", () => {
+    expect(errs(load("a: 1\n*nope : 2\n"))).toEqual([
+      {
+        code: "V20",
+        line: 1,
+        message: "invalid YAML: Unresolved alias (the anchor must be set before the alias): nope",
+      },
+    ]);
+  });
+});
+
 describe("path", () => {
   it("is returned exactly as given", () => {
     const prev = process.cwd();

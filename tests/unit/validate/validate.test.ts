@@ -808,6 +808,17 @@ describe("schema/rules.v1.json", () => {
     }
   });
 
+  it("lists hash_columns as unique names that are not blank", () => {
+    const ledger = schema.$defs["ledger"] as { properties: Record<string, unknown> };
+    expect(ledger.properties["hash_columns"]).toEqual({
+      type: "array",
+      minItems: 1,
+      uniqueItems: true,
+      items: { type: "string", minLength: 1, pattern: "\\S" },
+      default: ["Status", "Permitted", "Forbidden"],
+    });
+  });
+
   it("defines severity and status as exactly their enum", () => {
     expect(schema.$defs["severity"]).toEqual({ enum: [...SEVERITIES] });
     expect(schema.$defs["status"]).toEqual({ enum: [...STATUSES] });

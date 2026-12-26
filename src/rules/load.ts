@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import {
   LineCounter,
   Parser,
+  Scalar,
   isAlias,
   isMap,
   isScalar,
   isSeq,
   parseDocument,
   stringify,
+  visit,
 } from "yaml";
 import type { Document, YAMLError } from "yaml";
 
@@ -179,6 +181,9 @@ export function loadRulesFile(path: string): LoadResult {
   const doc = parseDocument(text, {
     version: "1.2",
     schema: "core",
+    // Without the YAML 1.1 types, every tag outside the core schema is the
+    // parser's own "Unresolved tag" error (V20).
+    resolveKnownTags: false,
     uniqueKeys: true,
     prettyErrors: false,
     lineCounter,
@@ -223,13 +228,31 @@ export function loadRulesFile(path: string): LoadResult {
   // left out of the converted value and reported by the validator as an
   // unknown key; `walkInto` records it from the document, which is not changed.
   const keyName = (key: unknown): string => {
+    if (isAlias(key)) return `*${key.source}`;
     if (isScalar(key)) return key.source ?? String(key.value);
-    return stringify(key, { collectionStyle: "flow", lineWidth: 0 })
+    // Print a copy without comments; the parsed document stays whole. Aliases
+    // print as `*name` whether or not their anchor is inside the key.
+    const copy = (key as { clone(): unknown }).clone();
+    visit(copy as Parameters<typeof visit>[0], {
+      Node(_, node) {
+        node.comment = null;
+        node.commentBefore = null;
+        node.spaceBefore = false;
+      },
+    });
+    return stringify(copy, {
+      collectionStyle: "flow",
+      lineWidth: 0,
+      verifyAliasOrder: false,
+    })
       .trimEnd()
       .replace(/\n */g, " ");
   };
   const isNonString = (key: unknown): boolean =>
-    (isScalar(key) && typeof key.value !== "string") || isMap(key) || isSeq(key);
+    (isScalar(key) && typeof key.value !== "string") ||
+    isMap(key) ||
+    isSeq(key) ||
+    isAlias(key);
 
   // Maps become plain objects holding only their string keys. A value that
   // aliases share is converted once and stays shared.
@@ -268,7 +291,22 @@ export function loadRulesFile(path: string): LoadResult {
       const warn = process.emitWarning;
       process.emitWarning = () => {};
       try {
-        value = plain(doc.toJS({ mapAsMap: true }), new Map());
+        // An alias used as a key is never a string key, whatever it names, and
+        // toJS would replace it with the value it names. So convert a copy
+        // whose alias keys (when their anchor exists) are one placeholder that
+        // `plain` drops. An alias with no anchor stays, so toJS still reports
+        // it, and the alias-expansion limit still applies to every alias that
+        // is converted: a dropped key is never expanded.
+        const copy = doc.clone();
+        const dropped = new Scalar({});
+        visit(copy, {
+          Pair(_, pair) {
+            if (isAlias(pair.key) && pair.key.resolve(copy) !== undefined) {
+              pair.key = dropped;
+            }
+          },
+        });
+        value = plain(copy.toJS({ mapAsMap: true }), new Map());
       } finally {
         process.emitWarning = warn;
       }

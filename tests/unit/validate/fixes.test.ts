@@ -476,6 +476,48 @@ describe("an anchor under a key that is not a string", () => {
   });
 });
 
+describe("an alias used as a key", () => {
+  const top = BASE.split("\n").length;
+  const cases: [string, string, string][] = [
+    ["x-n: &n 5\n*n : x\n", "x-n", "*n"],
+    ["x-t: &t [a]\n? *t\n: x\n", "x-t", "*t"],
+    ["x-s: &s foo\n*s : x\n", "x-s", "*s"],
+  ];
+  for (const [add, plain, alias] of cases) {
+    it(`${alias} is an unknown key whatever it names`, () => {
+      expect(errs(BASE + add)).toEqual([
+        ["V02", top, `unknown key "${plain}" in top level`],
+        ["V02", top + 1, `unknown key "${alias}" in top level`],
+      ]);
+    });
+  }
+});
+
+describe("printing a list or mapping key", () => {
+  const top = BASE.split("\n").length;
+
+  it("an alias inside prints as *name", () => {
+    expect(errs(BASE + "x-n: &x a\n? [*x]\n: y\n")).toEqual([
+      ["V02", top, 'unknown key "x-n" in top level'],
+      ["V02", top + 1, 'unknown key "[ *x ]" in top level'],
+    ]);
+  });
+
+  it("comments on or inside the key are not printed", () => {
+    expect(errs(BASE + "? [a, b] # c\n: x\n? # d\n  [a, b]\n: x\n? [a, # e\n  b]\n: x\n")).toEqual([
+      ["V02", top, 'unknown key "[ a, b ]" in top level'],
+      ["V02", top + 3, 'unknown key "[ a, b ]" in top level'],
+      ["V02", top + 5, 'unknown key "[ a, b ]" in top level'],
+    ]);
+  });
+
+  it("a quoted string keeps its # and its spaces", () => {
+    expect(errs(BASE + '? ["a  # b", c]\n: x\n')).toEqual([
+      ["V02", top, 'unknown key "[ "a  # b", c ]" in top level'],
+    ]);
+  });
+});
+
 describe("hash_columns listing a name twice", () => {
   it("is one V03 at the list's line and no V10", () => {
     expect(errs(HASHED("ledger: {hash_columns: [x, x]}", ""))).toEqual([
