@@ -59,6 +59,17 @@ describe("T-NORM-02: format characters are deleted", () => {
   });
 });
 
+describe("T-NORM-02: a hidden character between a letter and its accent", () => {
+  it("leaves the composed letter, mapped to everything it came from", () => {
+    // c a f e ZWSP U+0301 !
+    expect(normalize(mapped("cafe\u200B\u0301!"))).toEqual({
+      text: "caf\u00E9!",
+      at: [0, 1, 2, 3, 6],
+      end: [1, 2, 3, 6, 7],
+    });
+  });
+});
+
 describe("T-NORM-03: quotes, spaces, separators and hyphens", () => {
   it("maps curly quotes to straight ones", () => {
     expect(normalize(mapped("\u2018a\u2019 \u201Cb\u201D"))).toEqual({

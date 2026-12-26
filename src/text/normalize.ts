@@ -140,7 +140,9 @@ function applySteps2To5(input: MappedText): MappedText {
   return { text: parts.join(""), at, end };
 }
 
-/** Steps 1 to 6 of DESIGN.md 4.2, in order. */
+/** Steps 1 to 6 of DESIGN.md 4.2, in order. Step 1 runs again when step 2 had something
+ *  to delete: a hidden character may have stood between a letter and its accent. */
 export function normalize(input: MappedText): MappedText {
-  return applySteps2To5(applyNfkc(input));
+  const out = applySteps2To5(applyNfkc(input));
+  return /\p{Cf}/u.test(input.text) ? applyNfkc(out) : out;
 }

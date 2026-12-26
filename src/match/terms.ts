@@ -9,14 +9,22 @@ export interface Matcher {
   readonly re: RegExp | null;
 }
 
-// One whitespace run holding at most one line break. The pieces cannot overlap, so a
-// failed match backtracks in linear time, and a blank line (two line breaks) never fits.
-const WS = String.raw`(?=\s)[^\S\n]*(?:\n[^\S\n]*)?`;
-// A `-` in a term: a hyphen, a hyphen then a line break, or one run of whitespace.
-const HYPHEN = String.raw`(?:-(?:[^\S\n]*\n[^\S\n]*)?|${WS})`;
+// One whole run of whitespace holding at most one line break, so a blank line never fits.
+// It is the whole run or nothing: two parts of a term cannot share a run, which would find
+// "a - b" in "a   b" and make a failed match on a long run slower than linear.
+const WS = String.raw`(?<!\s)(?=\s)[^\S\n]*(?:\n[^\S\n]*)?(?!\s)`;
+// A `-` in a term: a hyphen, then a line break if there is one. Between two other
+// characters it may also be one run of whitespace.
+const HYPHEN = String.raw`-(?:[^\S\n]*\n[^\S\n]*)?`;
+const INNER_HYPHEN = `(?:${HYPHEN}|${WS})`;
 const SPECIAL = new Set("^$\\.*+?()[]{}|/");
 const EDGE = String.raw`[\p{L}\p{N}]`;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Can a `-` beside this character of the term stand for a break in the text? */
+function joins(c: string | undefined): boolean {
+  return c !== undefined && c !== "-" && !/\s/u.test(c);
+}
 
 /** Compile a literal term. The term is normalised as the text is. Nothing in it is
  *  a pattern: every special character is escaped. */
@@ -31,7 +39,8 @@ export function compileTerm(term: string, mode: CaseMode): Matcher {
       while (i + 1 < chars.length && /\s/u.test(chars[i + 1] as string)) i++;
       body += WS;
     } else if (c === "-") {
-      body += HYPHEN;
+      if (!joins(chars[i + 1])) body += "-";
+      else body += joins(chars[i - 1]) ? INNER_HYPHEN : HYPHEN;
     } else if (SPECIAL.has(c)) {
       body += "\\" + c;
     } else {

@@ -57,6 +57,14 @@ describe("T-TERM-03: whitespace and line-break flex", () => {
     expect(find("Larkspur Analytics", "Larkspur\n\n\nAnalytics")).toEqual([]);
     expect(find("Larkspur Analytics", "LarkspurAnalytics")).toEqual([]);
   });
+
+  it("takes a run whole: two parts of a term never share one", () => {
+    expect(find("a - b", "a b, a   b, a -b, a - b, a  -\n b")).toEqual([
+      { start: 18, end: 23 },
+      { start: 25, end: 32 },
+    ]);
+    expect(find(" - ", "one two   three - four")).toEqual([{ start: 15, end: 18 }]);
+  });
 });
 
 describe("T-TERM-04: hyphen flex", () => {
@@ -71,6 +79,28 @@ describe("T-TERM-04: hyphen flex", () => {
     expect(find("best-in-class", "best--in-class")).toEqual([]);
     expect(find("best-in-class", "best-in-\n\nclass")).toEqual([]);
     expect(find("best-in-class", "bestinclass")).toEqual([]);
+  });
+
+  it("is only a hyphen at the edge of a term, or beside whitespace or another hyphen", () => {
+    expect(find("-free", "sugar free, sugar-free, sugar-\nfree")).toEqual([
+      { start: 17, end: 22 },
+      { start: 29, end: 35 },
+    ]);
+    expect(find("well-", "well done, well-made")).toEqual([{ start: 11, end: 16 }]);
+    expect(find("-", "a b-c")).toEqual([{ start: 3, end: 4 }]);
+    expect(find("a--b", "a  b a--b")).toEqual([{ start: 5, end: 9 }]);
+    expect(find("a- b", "a b a-\nb a- b")).toEqual([{ start: 4, end: 8 }, { start: 9, end: 13 }]);
+  });
+});
+
+describe("matching is linear", () => {
+  it("in the length of a run of spaces, whatever the term's hyphens and spaces", () => {
+    const text = "a" + " ".repeat(200_000) + "c";
+    const t0 = performance.now();
+    for (const term of ["a b", "a-b", "a - b", "a - - b", " b", "-b", "- b", "a -"]) {
+      expect(find(term, text), term).toEqual([]);
+    }
+    expect(performance.now() - t0).toBeLessThan(2000);
   });
 });
 

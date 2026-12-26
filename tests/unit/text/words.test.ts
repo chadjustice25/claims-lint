@@ -69,4 +69,9 @@ describe("distance", () => {
   it("works on multi-word spans", () => {
     expect(distance(ws, { start: alpha.start, end: beta.end }, { start: delta.start, end: zeta.end })).toBe(1);
   });
+
+  it("counts a word that touches either span", () => {
+    // "(a)" and "(c)" with b between them, touching both
+    expect(distance(words("(a)b(c)"), { start: 0, end: 3 }, { start: 4, end: 7 })).toBe(1);
+  });
 });
