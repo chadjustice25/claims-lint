@@ -1,5 +1,5 @@
 # 013-key-fixes (milestone M0, fixes from the review of 012)
-**Status:** open · **Branch:** `task/013-key-fixes`
+**Status:** merged · **Branch:** `task/013-key-fixes`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "013-key-fixes",
  "family": "code",
  "task_type": "validator",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/013-key-fixes",
  "owns": [
@@ -164,7 +164,14 @@ Done when, for this round:
 - `src/cli.ts`, `src/commands/`, `scripts/`, `src/rules/schema.ts`, `schema/rules.v1.json` and `examples/`.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `f0974a9` (fast-forward; four commits on `d5b2ba2`, `13d0907`, `000a4e7`, `90bdffc` and `f0974a9`, and one merge of `main` that brought in the fix round's order). Merged = first gate-passed commit: no.
+
+- Attempt 1, `13d0907`, 2026-12-11: passed the gate, 180 tests. 133,578 tokens. The worker reported a regression that the order's own wording caused, so it got a second round.
+- Attempt 2, `000a4e7`, 2026-12-11: passed the gate, 183 tests. 154,252 tokens.
+- Attempt 3, the fix round after the outside review, `90bdffc`, 2026-12-26: passed the gate, 199 tests. A new worker, 120,690 tokens, 22 tool calls, about 4 minutes. All three workers: Sonnet 5.5 at medium effort.
+- `f0974a9`, 2026-12-26, by the orchestrator (Claude Opus 5.6), found while checking attempt 3: the worker looked up each alias key by searching the whole document, so a file with 8,000 of them went from 1 second (rejected by the alias limit) to 37. One pass over the document takes about half a second. The gate passes with the ownership check on: `type check clean, 201 tests passed in 8 files; only owned paths changed`.
+- Checked at `f0974a9`: all 21 scripts of the reviews of 012 and 013 give what this order and DESIGN.md require, compared with the same scripts on `d5b2ba2`; both examples pass; `scripts/expect-all.sh tests/invalid` passes 16 of 16; `npm audit`, run on 2026-12-26 before the merge, found 0 vulnerabilities.
+- Found by the worker: `!!float 3` is V20, because the `yaml` package's float tag wants a decimal point. DESIGN.md §1.1 now says so. An alias with no anchor is still reported at line 1, not at its own line, as before 013; not fixed here.
 
 ## Review
-*Filled in by the lead.*
+Reviewed before the merge, at `000a4e7`, by `gemini-4-carbon-high` (Google) in two scopes (`docs/reviews/m0-013_verification.md`): 12 findings, all reproduced, 6 of them new in this order in whole or in part. The maintainer chose on 2026-12-26 to close A-F1 to A-F4 and A-F7 in a fix round, to settle the design text (B-F4, B-F5, A-F5), to leave the message texts of B-F1 to B-F3 as DESIGN.md §1.7 now describes them, and to merge without another outside review.

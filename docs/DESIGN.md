@@ -66,7 +66,7 @@ Built-in knowledge is limited to text mechanics: Unicode normalisation (§4.2), 
 - Every key is a string. A key that YAML reads as something else is an unknown key (V02) in any mapping that is checked, even where any name would do, as under `source.hashes`. It is reported at its own line or, inside an alias, at the alias's line. That covers a list or mapping used as a key (`? [a, b]`), an alias used as a key (`*name : x`) whatever it names, and a key that the core schema reads as null, a boolean or a number (`null`, `~`, `TRUE`, `0x10`, `1.0`). The message prints such a key as the file writes it, not as YAML reads it: `TRUE` stays `TRUE`, `0x10` stays `0x10` and an alias stays `*name`. An anchor, a tag or quotes on such a scalar key are not printed. A list or mapping is printed in YAML's flow form on one line and without comments, so `? [a, b]` prints as `[ a, b ]`. Such a key never matches a known key or a column name, two equal list or mapping keys are two V02s, and nothing under such a key is checked. Quoting a key that has no tag makes it a string: `"1.0":` is the key `1.0`, while `!!float "1.0":` is a number.
 - The file is UTF-8. A BOM is accepted and ignored.
 - Anchors and aliases are allowed. An alias (`*name`) is validated as if the value it names were written where the alias stands, and an error inside that value is reported at the alias's line. A merge key (`<<`) is not part of the core schema, so it is an unknown key (V02).
-- The only tags are the core schema's own: `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!seq` and `!!map`. Any other tag is V20, YAML 1.1's `!!binary`, `!!merge`, `!!omap`, `!!pairs`, `!!set` and `!!timestamp` included.
+- The only tags are the core schema's own: `!!str`, `!!int`, `!!float`, `!!bool`, `!!null`, `!!seq` and `!!map`. Any other tag is V20, YAML 1.1's `!!binary`, `!!merge`, `!!omap`, `!!pairs`, `!!set` and `!!timestamp` included, and so is a core tag on a scalar it does not fit (`!!int "x"`, or `!!float 3`, which has no decimal point).
 - Numbers are read as double-precision values. Digits beyond that precision are not seen: `1.0000000000000001` is read as `1`.
 
 ### 1.2 Top level
@@ -722,7 +722,7 @@ Normalisation runs on the text produced by Markdown flattening (§4.3), so a cha
 
 Not normalised: lookalike letters from other scripts, such as a Cyrillic "о" inside a Latin word. That is limit L8.
 
-Check: T-NORM-01 to T-NORM-07, plus a property test (T-NORM-06): inserting random characters from steps 2 to 5 into a must_fail fixture never changes its findings, and every reported column points at the first original character of the match.
+Check: T-NORM-01 to T-NORM-08, plus a property test (T-NORM-06): inserting random characters from steps 2 to 5 into a must_fail fixture never changes its findings, and every reported column points at the first original character of the match.
 
 ### 4.3 Markdown flattening (`.md` only)
 
@@ -758,7 +758,7 @@ A **paragraph** ends at a blank line (one or more lines containing only whitespa
 
 Inside a paragraph, a **segment** ends:
 
-1. At `.`, `!` or `?` followed by whitespace or the end of the paragraph, **unless** the word ending in `.` is on the abbreviation list: `e.g.`, `i.e.`, `etc.`, `vs.`, `Inc.`, `Ltd.`, `Co.`, `Corp.`, `Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Sr.`, `Jr.`, `St.`, `No.`, `U.S.`, `a.m.`, `p.m.`, `Bros.`, `approx.`, the month abbreviations `Jan.` to `Dec.` and `Sept.`, anything listed in `defaults.abbreviations`, or a single capital letter followed by `.` (an initial) (T-SEG-02; T-ADV-04). The built-in list is English (L9).
+1. At `.`, `!` or `?` followed by whitespace or the end of the paragraph, **unless** the word ending in `.` is on the abbreviation list: `e.g.`, `i.e.`, `etc.`, `vs.`, `Inc.`, `Ltd.`, `Co.`, `Corp.`, `Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Sr.`, `Jr.`, `St.`, `No.`, `U.S.`, `a.m.`, `p.m.`, `Bros.`, `approx.`, the month abbreviations `Jan.` to `Dec.` and `Sept.`, anything listed in `defaults.abbreviations`, or a single capital letter followed by `.` (an initial) (T-SEG-02; T-ADV-04). The list is compared without regard to case, after any opening bracket or quote, so `(E.g. in Spain)` is not split; an entry of `defaults.abbreviations` counts with or without its final `.`. The built-in list is English (L9).
 2. At a line break, only when `newline_is_boundary` is true or `--split-lines` is given. The default is false: a single line break inside a paragraph is read as a space, so a hard-wrapped claim ("nine" at the end of one line, "engineers" at the start of the next) is still one segment (T-SEG-05).
 3. At a line that starts a list item (`-`, `*`, `+`, `•`, or digits followed by `.` or `)`), a heading (`#`), or a table row, regardless of rule 2 (T-SEG-04).
 4. At every Markdown table cell boundary (T-SEG-06).
@@ -881,7 +881,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 ```
 
 - Finding line: `PATH:LINE:COL: SEVERITY REASON`. The reason starts with the rule ID and is exactly the string a fixture asserts (§5.3).
-- Lines and columns are 1-based; a column counts characters of the original line. A finding is located at its primary occurrence: the anchor term, the first `when` term in the failing window, or the start of the number expression.
+- Lines and columns are 1-based; a column counts characters (Unicode code points, so an emoji such as U+1F600 is one) of the original line. A finding is located at its primary occurrence: the anchor term, the first `when` term in the failing window, or the start of the number expression.
 - `text:` shows the original source line, with invisible characters written as `<U+200B>` (T-OUT-03).
 - Golden file: `tests/golden/bad-resume.out` (T-OUT-01).
 
@@ -1064,7 +1064,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 | Area | IDs | What they assert |
 |---|---|---|
 | Validation | T-VAL (one per active V-code: V01 to V06, V08, V10, V12 to V20) | each invalid file exits 3 with its exact message |
-| Normalisation | T-NORM-01 to 07 | NFKC; deleted Cf characters, bidi controls included (02); quotes; spaces, U+2028 and U+2029; hyphens; en dash and em dash left distinct (04); CRLF columns (05); property test for offsets (06); a soft hyphen produced by `&shy;` is deleted (07) |
+| Normalisation | T-NORM-01 to 08 | NFKC; deleted Cf characters, bidi controls included (02); quotes; spaces, U+2028 and U+2029; hyphens; en dash and em dash left distinct (04); CRLF columns (05); property test for offsets (06); a soft hyphen produced by `&shy;` is deleted (07); step 1 equals NFKC of the whole text, with an offset map that never goes backwards (08) |
 | Markdown | T-MD-01 to 07 | emphasis join (01); links with URL (02); entities (03); HTML tags (04); block boundaries become paragraph breaks (05); front matter excluded (06); inline and fenced code checked (07) |
 | Scope | T-SCOPE-01 to 10 | two regions (01); unbalanced (02); nested (03); `--require-markers` without markers (04); inline marker (05); original line numbers (06); marker inside a fenced code block (07); `auto` with no markers says so in the header (08); front matter excluded (09); header shows ranges (10) |
 | Line filters | T-LINES-01 to 06 | `dated` selects a dated non-bullet line (01); date forms `2019 - 2023`, `05/2019` U+2013 `03/2023`, `5/2019 to Present` (02); a dated bullet is not a `dated` line (03); `section` skip runs to the next heading of the same or higher level, or the end (04); `top_block` (05); the header prints selected line counts, zero included (06) |
@@ -1175,6 +1175,7 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - checkout (full history, fetch-depth: 0)
 - setup-node from .nvmrc
 - npm ci
+- npm audit --omit=dev --audit-level=high             # runtime dependencies only
 - npm run build
 - npm run check
 - npx claims-lint validate --rules examples/jane-doe/rules.yaml
@@ -1197,7 +1198,7 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - It runs on every pull request and on every push to `main`, with `permissions: contents: read` and nothing more.
 - Every `uses:` is pinned to a full commit SHA (P13).
 - Every `npx claims-lint` step runs as `npx --no-install claims-lint`, so CI runs this project's own `bin` and never downloads a registry package of the same name.
-- The CI job starts at M0 with the steps whose commands exist then (checkout, setup-node, `npm ci`, build, `npm run check`, the two `validate` commands) and grows by milestone.
+- The CI job starts at M0 with the steps whose commands exist then (checkout, setup-node, `npm ci`, the audit, build, `npm run check`, the two `validate` commands) and grows by milestone.
 - The expected-FAIL step means CI shows the gate rejecting bad input on every run, not only passing.
 - Steps for commands that do not exist yet are added in the milestone that builds them; CI never runs a command that is expected to be missing.
 
