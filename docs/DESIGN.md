@@ -723,7 +723,7 @@ Normalisation runs on the text produced by Markdown flattening (§4.3), so a cha
 
 Not normalised: lookalike letters from other scripts, such as a Cyrillic "о" inside a Latin word. That is limit L8.
 
-Check: T-NORM-01 to T-NORM-08, plus a property test (T-NORM-06): inserting random characters from steps 2 to 5 into a must_fail fixture never changes its findings, and every reported column points at the first original character of the match.
+Check: T-NORM-01 to T-NORM-08, plus a property test (T-NORM-06): inserting random characters of step 2 anywhere in a must_fail fixture, and swapping its quotes, spaces and hyphens for the look-alikes of steps 3 to 5, never changes its findings, and every reported column points at the first original character of the match.
 
 ### 4.3 Markdown flattening (`.md` only)
 

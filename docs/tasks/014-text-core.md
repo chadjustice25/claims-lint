@@ -104,7 +104,7 @@ Nothing else. No new dependency.
 ## Tests
 Name each test with its ID from §8.1. Each asserts the full returned value, not a count or a part of it.
 - T-NORM-01 to T-NORM-07, except that T-NORM-07 (a decoded `&shy;`) is built here by passing `normalize` a `MappedText` whose text holds U+00AD; 015 adds the Markdown half.
-- T-NORM-06 is a property test with a fixed seed: 2,000 strings made by inserting random characters of steps 2 to 5 into the must_fail texts of both files under `examples/`. For each, `findTerm` finds the same number of matches as in the clean text, and the source character at each match's first offset is the first character of the match. It runs in under 5 seconds.
+- T-NORM-06 is a property test with a fixed seed: 2,000 strings made from the must_fail texts of both files under `examples/` by inserting random step 2 characters anywhere and swapping some quotes, spaces and hyphens for the look-alikes of steps 3 to 5. For each, `findTerm` finds the same number of matches of the rule's terms as in the clean text, and the source character at each match's first offset is the first character of the match. It runs in under 5 seconds.
 - T-NORM-08: for 20,000 random strings from a fixed seed, plus U+3131 U+314F and U+FFA1 U+FFC2, step 1 gives exactly `source.normalize("NFKC")`; `at` never decreases, and `at[i] < end[i]`.
 - T-SEG-01 to T-SEG-05 and T-SEG-07 to T-SEG-09. T-SEG-06 is 015's.
 - T-TERM-01 to T-TERM-06, plus terms that would be patterns: `a.b`, `(x)`, `5+`, `[y]`, `\d`.
