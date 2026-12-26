@@ -611,6 +611,7 @@ Text that will be sent.
 ```
 
 - HTML comments, so they are invisible in rendered Markdown and harmless in `.txt`.
+- A marker is an HTML comment holding `claims-lint:` and then `begin` or `end`, in lowercase, with any spaces or tabs around each part. Any other comment that starts with `claims-lint`, in any case, is ERROR, so a mistyped marker is never read as an ordinary comment (T-SCOPE-05).
 - A marker must be alone on its line (leading and trailing whitespace allowed). Marker text anywhere else on a line is ERROR, not ignored (T-SCOPE-05; T-ADV-11).
 - Several begin/end pairs per file are allowed. Nesting is ERROR (T-SCOPE-03). A `begin` without `end`, or an `end` without `begin`, is ERROR naming the line (T-SCOPE-02).
 - There is deliberately no "skip" marker inside a region. To leave quoted text out, close the region before it and open a new one after it. A skip marker would be a hole inside text that is about to be sent.
@@ -729,11 +730,14 @@ Check: T-NORM-01 to T-NORM-08, plus a property test (T-NORM-06): inserting rando
 Parsed with a CommonMark parser that reports source positions, with GitHub-style tables (§9.1). The checked text is built from the parse tree:
 
 - Inline text nodes are joined with no separator, so `**single**-handedly` reads as `single-handedly` (T-MD-01).
-- Block nodes (paragraph, heading, list item, table cell, blockquote, code block) are separated by a blank line, which is a segment and paragraph boundary.
-- A link becomes `text (url)`, so a URL containing a forbidden term is checked (T-MD-02).
-- Image alt text is kept. HTML tags are removed; their text content is kept. HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03).
+- Block nodes (paragraph, heading, list item, table cell, blockquote, code block, HTML block, definition) are separated by a blank line, which is a segment and paragraph boundary.
+- A link becomes `text (url)`, so a URL containing a forbidden term is checked (T-MD-02). A link whose text is its own URL (`<https://example.com>`) is written once. A link or image title is text a reader sees, so it follows in the same brackets: `text (url title)`.
+- A reference link or image (`[text][ref]`) becomes its text, and each definition (`[ref]: url "title"`) is a block of its own holding `url title`, so each is checked once.
+- Image alt text is kept, followed by its title in brackets when it has one; its URL is not checked, because no reader sees it. HTML tags are removed; their text content is kept. HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03).
 - HTML comments are removed, except scope markers, which §2 consumes first.
-- Inline code and fenced code are checked as text: skipping them would leave a hole in text that is about to be sent (T-MD-07).
+- Inline code, fenced code and indented code are checked as text: skipping them would leave a hole in text that is about to be sent (T-MD-07). The info string after a fence is not text.
+- A line break inside a paragraph, soft or hard, stays a line break. The `>` and the indentation that start a continued line are not text.
+- Each region is parsed on its own, so text outside the region cannot change how it is read.
 
 ### 4.4 Terms
 
@@ -951,6 +955,17 @@ Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-15; 12 and 13 are reser
 | NSZ-13 | reserved (regex, §0.2) | |
 | NSZ-14 | drift: ledger unreadable, or zero rows parsed from it | `ledger "<path>": no table rows with key column "<col>"` |
 | NSZ-15 | drift: every rule is `external`, so nothing was compared | `drift compared 0 rules` |
+
+The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker it names. The first one in the file is reported.
+
+| When | `<detail>` |
+|---|---|
+| marker text that shares its line with anything else | `marker must be alone on its line` |
+| a comment that starts with `claims-lint` and is not a marker | `unknown marker; expected "claims-lint: begin" or "claims-lint: end"` |
+| `begin` inside an open region | `begin inside the region opened at line <n>` |
+| `end` with no open region | `end without begin` |
+| `begin` that is never closed | `begin without end` |
+| a marker line inside a fenced code block | `marker inside a code block` |
 
 ---
 
