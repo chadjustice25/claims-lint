@@ -21,11 +21,12 @@ afterAll(() => {
 });
 
 describe("expect scripts", () => {
+  // Sixteen node processes, one after another: 1.6 to 4.5 s on a fast Mac.
   it("every case in tests/invalid passes", () => {
     const r = expectAll("tests/invalid");
     expect(r.code).toBe(0);
     expect(r.last).toBe("PASS expect-all: 16 cases in 1 directories");
-  });
+  }, 30000);
 
   it("a wrong last line fails, and the FAIL line names the case", () => {
     const folder = join(work, "wrong-last");
