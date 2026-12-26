@@ -1,5 +1,5 @@
 # 014-text-core (milestone M1)
-**Status:** open · **Branch:** `task/014-text-core`
+**Status:** merged · **Branch:** `task/014-text-core`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "014-text-core",
  "family": "code",
  "task_type": "text-pipeline",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/014-text-core",
  "owns": [
@@ -131,7 +131,20 @@ Name each test with its ID from §8.1. Each asserts the full returned value, not
 - Any command, output or exit code (017).
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `4a104a2` (worker) and `6a5d363` (orchestrator), fast-forward on `0396643`. Attempt 1 passed the gate with the ownership check on, with 280 tests; the merged commit passes it with 285: `PASS npm-check: type check clean, 285 tests passed in 15 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 156,371 tokens, 27 tool calls, about 8.5 minutes. Merged = first gate-passed commit: no.
+
+- Every name in this order is exported as given; `applyNfkc` (step 1 alone), `DecodeResult` and `ParagraphOptions` are exported too.
+- The choices the worker reported where DESIGN.md was silent are now in DESIGN 2.5, 4.6 and 4.7.
+- 1 MB of mixed prose, timed by the worker on its own commit: decode 2 ms, normalise 115 ms, paragraphs 19 ms, words 32 ms, one term 2 ms.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the source in full, probed it, and fixed three defects that the gate had passed (`6a5d363`):
+
+1. A whitespace part of a term could match nothing, so `a - b` was found in "a b" and a rule forbidding ` - ` would have reported single spaces. A run is now taken whole, and only a `-` between two other characters stands for whitespace (DESIGN 4.4).
+2. Neighbouring whitespace parts shared a run: `a - b` took cubic time on a run of spaces, and `-free` quadratic. Eight such terms on 200,000 spaces now take under 2 seconds together, by test.
+3. A hidden character between a letter and its combining accent hid the word (DESIGN 4.2 step 2).
+
+22 deliberate breakages of the source: the tests catch 20 (one of them only after a test was added), the type check catches one, and one changes no result.
+
+Known and left alone: one letter carrying 200,000 stacked accents takes about 9 seconds to normalise, nearly all of it inside the built-in `String.prototype.normalize`.

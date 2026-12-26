@@ -643,7 +643,7 @@ lines: { skip: [dated, top_block, { section: "References" }] }
 | `top_block` | The document's opening lines. When the region's first non-blank line is itself a heading (a title, or a name in capitals), the top block runs from it to the line before the next heading. Otherwise it is every line before the first heading. On a résumé this selects the name and contact lines; on a press release, the headline and dateline (T-LINES-05) |
 | `{ section: "<heading text>" }` | The heading whose text equals `<heading text>` (case-insensitive, after the normalisation of §4.2), through the line before the next heading of the same or higher level, or the end of the region |
 
-A **heading** is a Markdown ATX or setext heading in `.md`. In `.txt` it is a non-bullet line of 30 characters or fewer that does not end in `.`, `!`, `?`, `:`, `;` or `,` (the same line that starts a paragraph, §4.6). Bullets are the list markers of §4.6 rule 3, after any leading spaces or tabs (some `.docx` converters write a tab, a bullet and a tab).
+A **heading** is a Markdown ATX or setext heading in `.md`. In `.txt` it is a non-bullet line of 30 characters or fewer that does not end in `.`, `!`, `?`, `:`, `;` or `,` (the same line that starts a paragraph, §4.6), measured without the whitespace around it. Bullets are the list markers of §4.6 rule 3, followed by a space, a tab or the end of the line, after any leading spaces or tabs (some `.docx` converters write a tab, a bullet and a tab).
 
 Semantics:
 
@@ -715,7 +715,7 @@ Consequences, each tested:
 Normalisation runs on the text produced by Markdown flattening (§4.3), so a character produced by decoding an entity (`&shy;`, `&#8203;`) is normalised like any other (T-NORM-07). For `.txt` and stdin it runs on the decoded file.
 
 1. Unicode NFKC (full-width letters become ASCII; ligatures split; U+FE58 small em dash becomes U+2014).
-2. Delete every character of General Category Cf (format): soft hyphen, zero-width characters, word joiner, BOM, and the bidirectional controls U+202A to U+202E and U+2066 to U+2069.
+2. Delete every character of General Category Cf (format): soft hyphen, zero-width characters, word joiner, BOM, and the bidirectional controls U+202A to U+202E and U+2066 to U+2069. When there was one to delete, step 1 runs once more, so a hidden character between a letter and its accent hides nothing (T-NORM-02).
 3. Map U+2018, U+2019 to `'` and U+201C, U+201D to `"`.
 4. Map every space separator (Category Zs, U+00A0 included) to U+0020. Read U+2028 (line separator) as a line break and U+2029 (paragraph separator) as a paragraph break.
 5. Map U+2010 and U+2011 (hyphen, non-breaking hyphen) to `-`.
@@ -743,8 +743,8 @@ Parsed with a CommonMark parser that reports source positions, with GitHub-style
 
 Each term is a literal string. When matching:
 
-- A run of whitespace in a term matches any run of whitespace in the text, including one line break (T-TERM-03). So "Larkspur\nAnalytics" matches "Larkspur Analytics".
-- A `-` in a term matches `-`, or `-` followed by a line break, or a single run of whitespace. So "best-in-class" matches "best in class" and "best-in-\nclass" (T-TERM-04).
+- A run of whitespace in a term matches any run of whitespace in the text, including one line break (T-TERM-03). So "Larkspur\nAnalytics" matches "Larkspur Analytics". A run is taken whole, so two parts of a term never share one: `a - b` does not match "a b".
+- A `-` in a term matches `-`, or `-` followed by a line break, or a single run of whitespace. So "best-in-class" matches "best in class" and "best-in-\nclass" (T-TERM-04). Only a `-` between two other characters stands for whitespace. At the start or end of a term, or beside whitespace or another `-`, it matches a hyphen and nothing else, so a rule can forbid ` - ` or `--` without catching every space; a line break may still follow it when the term goes on with another character.
 - Edge boundaries: if the first character of the term is a letter or digit, the character before the match must not be a letter or digit; same for the last character and the character after. A term starting or ending with punctuation (`C#`, `.NET`, `5+`) gets no boundary check on that edge (T-TERM-01, T-TERM-02).
 - No stemming. "launch" does not match "launched", and "contract" does not match "contractor". A family of forms is written out as terms (T-TERM-05).
 
@@ -758,13 +758,13 @@ Default case-insensitive, using Unicode simple case folding. `case: sensitive` o
 
 The region is split into **paragraphs**, then **segments**. Windows never cross a segment boundary unless a rule's `window` says otherwise.
 
-A **paragraph** ends at a blank line (one or more lines containing only whitespace), at a Markdown block boundary (§4.3), and at the end of the region. In `.txt`, which has no blocks, a new paragraph also starts at a heading line (§2.5) and at a non-bullet line that follows a bullet line. A document converted from `.docx` (résumés and forms often are) can have no blank lines at all; without these two rules its whole text would be one paragraph, and one vendor name anywhere would satisfy every `require_with` rule in it (T-SEG-09).
+A **paragraph** ends at a blank line (one or more lines containing only whitespace), at a Markdown block boundary (§4.3), and at the end of the region. In `.txt`, which has no blocks, a new paragraph also starts at a heading line (§2.5) and at a non-bullet line that follows a bullet line. A document converted from `.docx` (résumés and forms often are) can have no blank lines at all; without these two rules its whole text would be one paragraph, and one vendor name anywhere would satisfy every `require_with` rule in it (T-SEG-09). A heading line starts a paragraph and does not end one, so the lines under it belong to it.
 
 Inside a paragraph, a **segment** ends:
 
-1. At `.`, `!` or `?` followed by whitespace or the end of the paragraph, **unless** the word ending in `.` is on the abbreviation list: `e.g.`, `i.e.`, `etc.`, `vs.`, `Inc.`, `Ltd.`, `Co.`, `Corp.`, `Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Sr.`, `Jr.`, `St.`, `No.`, `U.S.`, `a.m.`, `p.m.`, `Bros.`, `approx.`, the month abbreviations `Jan.` to `Dec.` and `Sept.`, anything listed in `defaults.abbreviations`, or a single capital letter followed by `.` (an initial) (T-SEG-02; T-ADV-04). The list is compared without regard to case, after any opening bracket or quote, so `(E.g. in Spain)` is not split; an entry of `defaults.abbreviations` counts with or without its final `.`. The built-in list is English (L9).
+1. At `.`, `!` or `?` followed by whitespace or the end of the paragraph, **unless** the word ending in `.` is on the abbreviation list: `e.g.`, `i.e.`, `etc.`, `vs.`, `Inc.`, `Ltd.`, `Co.`, `Corp.`, `Mr.`, `Ms.`, `Mrs.`, `Dr.`, `Sr.`, `Jr.`, `St.`, `No.`, `U.S.`, `a.m.`, `p.m.`, `Bros.`, `approx.`, the month abbreviations `Jan.` to `Dec.` and `Sept.`, anything listed in `defaults.abbreviations`, or a single capital letter followed by `.` (an initial) (T-SEG-02; T-ADV-04). The list is compared without regard to case, after any opening bracket or quote, so `(E.g. in Spain)` is not split; an entry of `defaults.abbreviations` counts with or without its final `.`. The built-in list is English (L9). The `.` of a list number at the start of a line (`1. Item`) ends nothing.
 2. At a line break, only when `newline_is_boundary` is true or `--split-lines` is given. The default is false: a single line break inside a paragraph is read as a space, so a hard-wrapped claim ("nine" at the end of one line, "engineers" at the start of the next) is still one segment (T-SEG-05).
-3. At a line that starts a list item (`-`, `*`, `+`, `•`, or digits followed by `.` or `)`), a heading (`#`), or a table row, regardless of rule 2 (T-SEG-04).
+3. At a line that starts a list item (`-`, `*`, `+`, `•`, or digits followed by `.` or `)`), a heading (`#`), or a table row (`|`), in either format, regardless of rule 2 (T-SEG-04). A list marker, or the `#` signs, must be followed by a space, a tab or the end of the line.
 4. At every Markdown table cell boundary (T-SEG-06).
 
 Not boundaries: `;`, `:`, `,`, parentheses, a `.` inside a token such as `Node.js`, `18.0`, `.NET` (T-SEG-03).
@@ -775,7 +775,7 @@ Known consequences, in both directions. A real sentence that ends with a listed 
 
 ### 4.7 Words and distance: what counts as a window
 
-- A **word** is a maximal run of characters that are letters, digits, or one of `# + . ' _ / -`, with leading and trailing `. ' - /` trimmed. `C#`, `.NET`, `Node.js`, `5+`, `3-12` and `w1` are each one word (T-SEG-08).
+- A **word** is a maximal run of characters that are letters, digits, or one of `# + . ' _ / -`, with leading and trailing `. ' - /` trimmed. `C#`, `.NET`, `Node.js`, `5+`, `3-12` and `w1` are each one word (T-SEG-08). A combining mark belongs to the letter before it.
 - The **distance** between two occurrences in the same segment is the number of words strictly between the end of the first and the start of the second. Adjacent occurrences have distance 0. Overlapping occurrences have distance 0.
 - `words: N` means distance less than or equal to N. Direction does not matter.
 - Every proximity rule's fixtures include a pair at distance N (fails) and N+1 (passes); the mutation check enforces this (M-NEAR, §6.3).
