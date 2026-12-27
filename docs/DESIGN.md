@@ -690,7 +690,7 @@ Consequences, each tested:
 
 ### 3.3 Visibility
 
-- Every masked occurrence is counted. The file summary prints `allowed: <n> (<allow id> x<k>, ...)` and `--show-allowed` prints each one with line and column (T-ALLOW-04). Nothing is suppressed without a count. An occurrence is counted once, for the first allow entry whose match covers it. One that still gives a finding (through `against`), or whose line the rule's filter leaves out, is not counted.
+- Every masked occurrence is counted, `near` terms and nouns included. The file summary prints `allowed: <n> (<allow id> x<k>, ...)` and `--show-allowed` prints each one with line and column (T-ALLOW-04). Nothing is suppressed without a count. An occurrence is counted once, for the first allow entry whose match covers it. One that still gives a finding (through `against`), or whose line the rule's filter leaves out, is not counted.
 - `validate` rejects an allow entry whose fixture contains no maskable occurrence (V18), so a dead exception cannot sit in the file.
 - The mutation check deletes each allow entry and requires its fixture to fail (M-ALLOW, §6.3). That proves the exception is doing work.
 
@@ -803,10 +803,10 @@ Known consequences, in both directions. A real sentence that ends with a listed 
 | Digits | `6`, `1,200`, `12.5`, `99.95`, `1,200.5` | value. A decimal point counts only between digits, so the `.` that ends "12 hours." is not one. Digits that touch a letter (`w6`, `6th`, `2M`), a chain with two decimal points (`3.2.1`) and a fraction (`½`, which §4.2 turns into `1⁄2`) are not numbers. A comma that does not group thousands separates two numbers (`2,3`) |
 | Number words | `zero` to `twenty`, `thirty` to `ninety`, compounds such as `twenty-five` or `twenty five`, `hundred` / `a hundred`, `a dozen` / `dozen` (12), `half a dozen` / `half dozen` (6). A whole number before `hundred` or `dozen` multiplies it (`two hundred`, `5 dozen`), and a number word below 100 after `hundred` is added, with or without `and` (`two hundred and five`) | value |
 | Range | `A to B`, `A-B`, A[U+2013]B, A[U+2014]B, `A or B`, `from A to B`, `between A and B` | the larger of A and B, `range: true`. A dash makes a range only with no space on either side, so "05/2019 - 5 engineers" is not one |
-| Open-ended | `A+`, `more than A`, `over A`, `at least A`, `upwards of A`, `A or more`, `dozens` (24) | lower value (A plus one step for `more than` and `over`; A otherwise), `open: true`. A **step** is 1 for a whole number and one unit in the last written decimal place otherwise: `over 5` is 6, `over 99.9` is 100.0 |
-| Up-to | `up to A`, `as many as A` | value A, `range: false` |
+| Open-ended | `A+`, `more than A`, `over A`, `at least A`, `no fewer than A`, `no less than A`, `upwards of A`, `A or more`, `dozens` (24) | lower value (A plus one step for `more than` and `over`; A otherwise), `open: true`. A **step** is 1 for a whole number and one unit in the last written decimal place otherwise: `over 5` is 6, `over 99.9` is 100.0 |
+| Up-to | `up to A`, `as many as A`, `no more than A` | value A, `range: false` |
 
-The longest form wins, and no two number expressions overlap. The words of a form belong to it, so the phrase of "more than 5 engineers" starts at "more". Between its words stands one run of whitespace, as in a term (§4.4). A range that ends in `+` (`3-5+`) is open-ended with its larger value, and an open-ended or up-to word before a range changes nothing: the range is read. `thousand`, `million` and larger words are ordinary words (L5).
+The longest form wins, and no two number expressions overlap. The words of a form belong to it, so the phrase of "more than 5 engineers" starts at "more". `not` reads as `no` does (`not more than A`). Between its words stands one run of whitespace, as in a term (§4.4). Each segment is read on its own, so a form never runs into the next one: when "up to" ends a line and "12 engineers" is a heading line below it (§2.5), 12 is the number. A range that ends in `+` or `or more` (`3-5+`, `three to five or more`) is open-ended with its larger value, and an open-ended or up-to word before a range changes nothing: the range is read. `thousand`, `million` and larger words are ordinary words (L5).
 
 **Counting a match:** a number expression followed by a `nouns` term with at most `gap_words` words between them, in the same segment. The first unmasked `nouns` occurrence after the number is the one that counts, the longest when two start together. If `near` is set, a `near` term must also be within `near.words` of the number expression in the same segment, or the count is not judged (T-CEIL-03).
 
@@ -835,7 +835,7 @@ Reserved for `status_gate` (§0.2).
 
 ### 4.12 Duplicates and ordering
 
-- Two matches of the same rule with overlapping spans are one finding (the longer match is reported) (T-OUT-04). The longest is kept first, then the next longest that overlaps nothing kept; of two equally long, the earlier.
+- Two matches of the same rule with overlapping spans are one finding (the longer match is reported) (T-OUT-04). The longest is kept first, then the next longest that overlaps nothing kept; of two equally long, the earlier. A `ceiling` finding is about its number, so two numbers are two findings even when their phrases overlap ("5 and 12 engineers"): an advisory phrase never hides an error inside it.
 - Two different rules matching the same text are two findings.
 - Findings are sorted by file (argument order), line, column, rule ID. Two runs over the same input produce byte-identical output (T-OUT-05).
 
@@ -867,6 +867,9 @@ All output goes to stdout. The last line of stdout is always the result line (§
   - A missing or empty value gives `ERROR claims-lint: <command> needs <flag> <NAME>`, and a second use of the flag gives `ERROR claims-lint: <command> takes one <flag> <NAME>`. `<NAME>` is the value's name in the usage above, except that `--rules` says `FILE`: `validate needs --rules FILE`, `check takes one --json PATH`.
   - `<flag>=<value>` is an unknown flag.
   - Each of these errors exits 3.
+- `check` reads its arguments first, then the rules file, then `--only`, then the files in the order given. A problem in one of the first three stops the run. A problem with a file does not stop the others (§5.5).
+- `--scope` and `--stdin-format` take only the values shown: `ERROR claims-lint: --scope must be auto, markers or whole`, `ERROR claims-lint: --stdin-format must be txt or md`. A second `-` gives `ERROR claims-lint: check takes one -`.
+- Every ID of `--only` must name a rule the command runs, so a mistyped ID is never skipped in silence (NSZ-10).
 
 ### 5.2 `check` text output
 
@@ -888,7 +891,23 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 
 - Finding line: `PATH:LINE:COL: SEVERITY REASON`. The reason starts with the rule ID and is exactly the string a fixture asserts (§5.3).
 - Lines and columns are 1-based; a column counts characters (Unicode code points, so an emoji such as U+1F600 is one) of the original line. A finding is located at its primary occurrence: the anchor term, the first `when` term in the failing window, or the start of the number expression.
-- `text:` shows the original source line, with invisible characters written as `<U+200B>` (T-OUT-03).
+- `text:` shows the original source line without the whitespace around it, with invisible characters written as `<U+200B>` (T-OUT-03): those that §4.2 deletes, every space separator but U+0020, U+2028, U+2029, and U+0080 to U+009F. A line of more than 160 characters is cut to 160, starting at most 40 before the finding, with `...` at each cut end.
+- `source:` is `ledger row "<row>"` or `external "<ref>"`.
+- The first line counts the rules: `(5 approved run, 0 candidate skipped)`, and with `--only` `(2 of 5 approved run, 0 candidate skipped)`.
+- The `file:` line gives the scope as one of these, then the segment and word counts of all its regions together (T-OUT-02):
+
+| Scope | Printed |
+|---|---|
+| `auto`, no markers | `whole file (no markers found)` |
+| `--scope whole` | `whole file`, or `whole file (markers ignored)` when there are any |
+| marked regions | `lines 4-9, 15-20` |
+| either whole-file form, with front matter | the same, then `, front matter lines 1-5 excluded` |
+
+- One `  lines:` line follows for each rule with a filter, in the order of the rules file: `  lines: <id> only <selectors>: <n> lines`, or `skip` for `only`, the selectors joined with `, ` and a section written `section "<heading>"`.
+- An ERROR about a file is printed as a line of its own where the file's output would stand, and the result line repeats the first one.
+- `--show-allowed` prints `<path>:<line>:<col>: allowed <allow id> "<text>"` for each masked occurrence, after the file's findings and in the same order.
+- `allowed: <n>` closes each file, `allowed: 0` included, with the entries in the order of the rules file.
+- A count of one is singular (`1 error`, `1 rule`, `1 line`, `in 1 file`); `in 1 of 1 files` keeps the plural.
 - Golden file: `tests/golden/bad-resume.out` (T-OUT-01).
 
 ### 5.3 Reason templates (exact; the selftest compares these strings)
@@ -903,7 +922,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 
 ### 5.4 JSON report (`--json PATH`)
 
-Written to a file, so stdout and its last line stay the same in every mode. Shape: `{tool, version, rules_file, result, exit_code, counts: {errors, advisories, allowed, files, files_failed}, files: [{path, scope: {mode, ranges}, segments, words, findings: [{rule, severity, line, col, end_line, end_col, reason, message, source}], allowed: [{allow_id, rule, line, col}]}], errors: [string]}`. Schema file: `schema/report.v1.json`; T-OUT-06 validates every golden run's JSON against it.
+Written to a file, so stdout and its last line stay the same in every mode. Shape: `{tool, version, rules_file, result, exit_code, counts: {errors, advisories, allowed, files, files_failed}, files: [{path, scope: {mode, ranges}, segments, words, findings: [{rule, severity, line, col, end_line, end_col, reason, message, source}], allowed: [{allow_id, rule, line, col}]}], errors: [string]}`. Schema file: `schema/report.v1.json`; T-OUT-06 validates every golden run's JSON against it. It is written for every run whose arguments and rules file are valid, ERROR runs included. `end_line` and `end_col` are the position just after the last character. `source` is `{kind, row}` or `{kind, ref}`. A path that names the rules file or an input file is refused before anything is read from it or written: `--json would overwrite "<path>"`.
 
 ### 5.5 Exit codes and precedence
 
@@ -938,7 +957,7 @@ A regex a caller can use: `^(PASS|FAIL|ERROR) claims-lint( [a-z]+)?: ` (T-OUT-01
 
 ### 5.7 ERROR conditions ("no silent zero")
 
-Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-15; 12 and 13 are reserved):
+Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-17; 12 and 13 are reserved). A region that holds no lines is named by the two marker lines around it, or by the front matter's lines:
 
 | ID | Condition | Message after `ERROR claims-lint: ` |
 |---|---|---|
@@ -948,15 +967,17 @@ Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-15; 12 and 13 are reser
 | NSZ-04 | input file is empty or whitespace only | `"<file>": no text to check` |
 | NSZ-05 | region empty after flattening | `"<file>": checked region is empty (lines <a>-<b>)` |
 | NSZ-06 | `--scope markers` or `--require-markers`, no markers | `"<file>": no claims-lint markers found` |
-| NSZ-07 | unsupported extension | `"<file>": unsupported format ".<ext>"; convert to .txt or .md first` |
+| NSZ-07 | unsupported extension (compared without regard to case), or none, which prints `""` | `"<file>": unsupported format ".<ext>"; convert to .txt or .md first` |
 | NSZ-08 | invalid UTF-8 or NUL byte | `"<file>": not valid UTF-8 text at byte <n>` |
-| NSZ-09 | no input files given, or stdin empty | `no input files` / `stdin is empty` |
-| NSZ-10 | `--only` matches no rule | `--only matched no rules` |
+| NSZ-09 | no input files given, or stdin empty or whitespace only | `no input files` / `stdin is empty` |
+| NSZ-10 | `--only` matches no rule; or one of its IDs matches none that the command runs | `--only matched no rules`; `--only matched no rule "<id>"` |
 | NSZ-11 | unbalanced, nested or inline marker, or a marker inside a fenced code block | `"<file>":<line>: <detail>` |
 | NSZ-12 | reserved (`--between`, §0.2) | |
 | NSZ-13 | reserved (regex, §0.2) | |
 | NSZ-14 | drift: ledger unreadable, or zero rows parsed from it | `ledger "<path>": no table rows with key column "<col>"` |
 | NSZ-15 | drift: every rule is `external`, so nothing was compared | `drift compared 0 rules` |
+| NSZ-16 | an input file that is missing or cannot be read | `cannot read "<file>": <reason>`, the reasons as in NSZ-01 |
+| NSZ-17 | the JSON report cannot be written | `cannot write "<path>": <reason>` |
 
 The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker it names. The first one in the file is reported.
 
@@ -1096,7 +1117,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 | Selftest | T-SELF-01 to 06 | meta files (01); each failure message (02 to 04); known_limits flip (05); counts printed (06) |
 | Mutation | T-MUT-01 to 06 | each operator family kills on the example rules (both files); each meta survivor is reported by name |
 | Drift | T-DRIFT-01 to 11 | OK (01); CHANGED names the column (02); MISSING (03); AMBIGUOUS (04); a status change reported as `CHANGED Status` (05); MALFORMED: two rows on one line, and a row with an extra cell (06); a second table with the same key column but without the hash columns, `MALFORMED` for the rules citing it (07); NOT_LEDGER_SOURCED listed (08); zero compared is 3 (09); `--stamp` prints, writes nothing (10); ledger bytes unchanged (11) |
-| No silent zero | T-NSZ-01 to 15 | one case per active row of §5.7 (12 and 13 reserved) |
+| No silent zero | T-NSZ-01 to 17 | one case per active row of §5.7 (12 and 13 reserved) |
 | Zero model calls | T-NET-01 | `scripts/check-deps.js` asserts runtime dependencies are exactly the approved list (§9.1); `git grep -nE "fetch\(|require\(['\"](http|https|net|dns)|from ['\"](node:)?(http|https|net|dns)['\"]" src/` returns nothing. A partial check, labelled as such in the README |
 
 ### 8.2 Adversarial cases (invented to break the engine)
@@ -1105,9 +1126,9 @@ Each is a file under `tests/adversarial/` with an `.expected` file. All use Jane
 
 | ID | Attack | Input (abridged) | The tool must |
 |---|---|---|---|
-| T-ADV-01 | Hidden characters inside a term | `I single<U+00AD>handedly rebuilt it.`; `best<U+2011>in<U+2011>class`; `ｗｏｒｌｄ-class` (full-width); `world<U+202E>-class` (bidi control) | FAIL with the normal reason for JD-001; the column points at the first original character; `text:` shows `<U+00AD>` |
+| T-ADV-01 | Hidden characters inside a term | `I single<U+00AD>-handedly rebuilt it.` (without the hyphen it reads "singlehandedly", which is another term); `best<U+2011>in<U+2011>class`; `ｗｏｒｌｄ-class` (full-width); `world<U+202E>-class` (bidi control) | FAIL with the normal reason for JD-001; the column points at the first original character; `text:` shows `<U+00AD>` |
 | T-ADV-02 | Markdown splits a term | `**single**-handedly`; `[our team](https://example.com/world-class)` (term inside a URL); `best&#8209;in&#8209;class`; `single&shy;-handedly` | FAIL with JD-001 reasons |
-| T-ADV-03 | Hard wrap through a claim | `Mentored nine\nengineers`; `best-in-\nclass` | FAIL (JD-003, with the default `newline_is_boundary: false`; JD-001) |
+| T-ADV-03 | Hard wrap through a claim | `Mentored nine\nengineers` in Markdown, and in `.txt` when the second line is not itself a heading line (one of 30 characters or fewer starts a new paragraph, §4.6); `best-in-\nclass` | FAIL (JD-003, with the default `newline_is_boundary: false`; JD-001) |
 | T-ADV-04 | Abbreviation used to break a window | `Fluent, e.g. in Spanish.` | FAIL JD-004 at distance 2. The control `I am fluent in Python. My Spanish is conversational.` must PASS |
 | T-ADV-05 | Number evasion | `Mentored a dozen engineers`; `Mentored 5+ engineers`; `Mentored six to eight engineers`; `Mentored more than 5 engineers`; `Mentoring a 6-engineer team` | FAIL with `12`, `5+`, `8`, `6+`, `6` respectively; `Mentored many engineers` PASS as known limit L5 |
 | T-ADV-06 | Allow laundering | `Fluent Spanish; native English speaker.`; `Native English speaker, fluent in Spanish.` | FAIL on `Fluent` / `fluent`; masked count 1 in each |
@@ -1269,7 +1290,7 @@ scripts/expect-all.sh tests/invalid                                  # every act
 
 ### M1: text pipeline, line filters, all three rule types, `allow`, `check`, `selftest`
 
-Scope: §2 (line filters included), §3, §4, §5 without `explain` and `drift` (text and JSON output, exit codes, NSZ), §6.1, §6.2, §6.4, §6.5 (`tests/meta` only), V18, and the adversarial cases of §8.2. Until `ceiling` works, `check` and `selftest` reject a `ceiling` rule with ERROR `rule type "ceiling" not implemented`, so a partial engine cannot pass a full rules file; `selftest --only` runs only the rules it names.
+Scope: §2 (line filters included), §3, §4, §5 without `explain` and `drift` (text and JSON output, exit codes, NSZ), §6.1, §6.2, §6.4, §6.5 (`tests/meta` only), V18, and the adversarial cases of §8.2. `selftest --only` runs only the rules it names.
 Done when:
 ```
 npm test

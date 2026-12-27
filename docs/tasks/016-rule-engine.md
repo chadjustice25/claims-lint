@@ -1,5 +1,5 @@
 # 016-rule-engine (milestone M1)
-**Status:** open · **Branch:** `task/016-rule-engine`
+**Status:** merged · **Branch:** `task/016-rule-engine`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "016-rule-engine",
  "family": "code",
  "task_type": "engine",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/016-rule-engine",
  "owns": [
@@ -147,7 +147,18 @@ Name each test with its ID from §8.1. Each asserts the full returned value, not
 - `status_gate`, `regex` and the mutation check.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `3668b52` (worker), `1cbfcd8` and `5bae79b` (orchestrator), fast-forward on `27b3701`. Attempt 1 passed the gate with the ownership check on, with 848 tests; the merged commit passes it with 874: `PASS npm-check: type check clean, 874 tests passed in 31 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 298,443 tokens, 53 tool calls, about 22 minutes. Merged = first gate-passed commit: no.
+
+- All 68 fixtures of both example files give their stated result: 36 must_fail, 21 must_pass, 2 allow, 9 known_limits.
+- Every rule of both files takes under 0.1 seconds on each worst case of 20,000 repeats or 200,000 characters.
+- `ceiling` findings that overlap are all kept, one per number: with the overlap rule, an advisory phrase could hide an error inside it. DESIGN.md 4.12 now says so.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the source in full, probed it, and fixed three defects that the gate had passed:
+
+1. A number phrase that ran over a segment boundary ("grew to more than", then "12 engineers" on the next line) left its noun behind, and nothing was reported (`1cbfcd8`).
+2. "No more than 5" was read as 6 or higher, a false error; "three to five or more" was read as at most 5, a missed one. DESIGN.md had not named either form (`1cbfcd8`).
+3. A `near` term inside a permitted phrase was masked without being counted, so a rule could pass through an exception and report none (`5bae79b`).
+
+42 deliberate breakages of the source: the tests catch 40 (five of them only after tests were added), and two change no result.
