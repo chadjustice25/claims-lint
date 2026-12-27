@@ -24,16 +24,42 @@ describe("ci workflow", () => {
     expect(workflow.permissions).toEqual({ contents: "read" });
   });
 
-  it("has one job whose run steps are exactly the M0 steps, in order", () => {
+  it("has one job whose run steps are exactly the steps whose commands exist, in order", () => {
     expect(jobs).toHaveLength(1);
-    expect(runs).toEqual([
+    expect(runs.map((r) => String(r).split("\n")[0])).toEqual([
+      "set -euo pipefail",
       "npm ci",
       "npm audit --omit=dev --audit-level=high",
       "npm run build",
       "npm run check",
       "npx --no-install claims-lint validate --rules examples/jane-doe/rules.yaml",
       "npx --no-install claims-lint validate --rules examples/wrenfield-aq/rules.yaml",
+      "npx --no-install claims-lint selftest --rules examples/jane-doe/rules.yaml",
+      "npx --no-install claims-lint selftest --rules examples/wrenfield-aq/rules.yaml",
+      "scripts/expect-all.sh tests/meta tests/no-silent-zero tests/adversarial tests/golden",
+      "scripts/expect.sh tests/golden/bad-resume.expected -- npx --no-install claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml",
+      "scripts/expect.sh tests/golden/product-page.expected -- npx --no-install claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml",
+      "node scripts/check-deps.js",
+      "gitleaks git --no-banner --redact .",
+      "scripts/public-readiness.sh --ci",
     ]);
+  });
+
+  it("downloads gitleaks 8.30.1 before the tests, checks its SHA-256 and stops when it differs", () => {
+    const install = String(runs[0]);
+    expect(install).toContain("releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz");
+    expect(install).toContain("551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb");
+    expect(install).toMatch(/set -euo pipefail/);
+    expect(install).toMatch(/sha256sum --check/);
+    expect(install).toMatch(/>> "\$GITHUB_PATH"/);
+    expect(runs.indexOf(install)).toBeLessThan(runs.indexOf("npm run check"));
+  });
+
+  it("does not run drift or the mutation check, which do not exist yet", () => {
+    for (const r of runs) {
+      expect(String(r)).not.toMatch(/\bdrift\b/);
+      expect(String(r)).not.toContain("--mutate");
+    }
   });
 
   it("pins exactly two actions, each to a full commit SHA", () => {
@@ -52,8 +78,8 @@ describe("ci workflow", () => {
   });
 
   it("only names files that exist", () => {
-    const named = runs.flatMap((r) => String(r).match(/examples\/\S+/g) ?? []);
-    expect(named).toHaveLength(2);
+    const named = runs.flatMap((r) => String(r).match(/(?:examples|tests|scripts)\/[\w./-]+/g) ?? []);
+    expect(named.length).toBeGreaterThanOrEqual(2);
     for (const p of named) expect(existsSync(resolve(root, p)), p).toBe(true);
   });
 });
