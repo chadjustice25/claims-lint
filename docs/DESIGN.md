@@ -611,11 +611,11 @@ Text that will be sent.
 ```
 
 - HTML comments, so they are invisible in rendered Markdown and harmless in `.txt`.
-- A marker is an HTML comment holding `claims-lint:` and then `begin` or `end`, in lowercase, with any spaces or tabs around each part. Any other comment that starts with `claims-lint`, in any case, is ERROR, so a mistyped marker is never read as an ordinary comment (T-SCOPE-05).
+- A marker is an HTML comment holding `claims-lint:` and then `begin` or `end`, in lowercase, with any spaces or tabs around each part. Any other comment that starts with `claims-lint`, in any case, is ERROR, so a mistyped marker is never read as an ordinary comment (T-SCOPE-05). So is a comment split over lines whose text starts that way.
 - A marker must be alone on its line (leading and trailing whitespace allowed). Marker text anywhere else on a line is ERROR, not ignored (T-SCOPE-05; T-ADV-11).
 - Several begin/end pairs per file are allowed. Nesting is ERROR (T-SCOPE-03). A `begin` without `end`, or an `end` without `begin`, is ERROR naming the line (T-SCOPE-02).
 - There is deliberately no "skip" marker inside a region. To leave quoted text out, close the region before it and open a new one after it. A skip marker would be a hole inside text that is about to be sent.
-- Markers are found on raw lines before Markdown is parsed. A marker line inside a fenced code block is therefore ERROR (NSZ-11), not a silent change of region (T-ADV-16).
+- Markers are found on raw lines before Markdown is parsed. A marker line inside a fenced code block is therefore ERROR (NSZ-11), not a silent change of region (T-ADV-16). Where a code block starts and ends is what the Markdown parser says, not the nearest line of backticks.
 
 ### 2.3 (reserved)
 
@@ -624,7 +624,7 @@ Reserved for `--between` (§0.2).
 ### 2.4 Rules common to all modes
 
 - Line and column numbers in findings refer to the original file, not the region (T-SCOPE-06).
-- Markdown front matter (a `---` block on line 1) is excluded from `whole` and `auto`-whole scope, and the header says so (T-SCOPE-09).
+- Markdown front matter (a line that is exactly `---` on line 1, through the next line that is exactly `---` or `...`) is excluded from `whole` and `auto`-whole scope, and the header says so (T-SCOPE-09).
 - A region that is empty after flattening (§4.3) is ERROR (T-NSZ-05).
 - The header for each file prints: mode, line ranges, segment count and word count (T-OUT-02). A count of zero cannot pass, because it is ERROR first.
 
@@ -649,7 +649,7 @@ Semantics:
 
 - The filter decides which occurrences of the rule's **primary** terms count: `forbid` terms, `require_with` `when` terms and `ceiling` number expressions. An occurrence counts when the line it starts on passes the filter.
 - **Supporting** terms (`near`, `with`, allow terms) are found anywhere in the window, filtered or not. Windows themselves are unchanged.
-- The file header prints every filtered rule with the number of lines its filter selected, zero included (`JD-002 only dated: 4 lines`). A document converted with its dates on separate lines therefore shows `0 lines` in the first lines of output instead of passing silently.
+- The file header prints every filtered rule with the number of lines its filter selected, zero included (`JD-002 only dated: 4 lines`), blank lines in a block or section counted with the rest. A document converted with its dates on separate lines therefore shows `0 lines` in the first lines of output instead of passing silently.
 - A prose sentence that happens to hold a date range ("from 2014 to 2015") is a `dated` line too. That is accepted and documented; a rule that needs more precision combines `only` with `section`.
 
 Checks: T-LINES-01 to T-LINES-06 (§8.1).
@@ -690,7 +690,7 @@ Consequences, each tested:
 
 ### 3.3 Visibility
 
-- Every masked occurrence is counted. The file summary prints `allowed: <n> (<allow id> x<k>, ...)` and `--show-allowed` prints each one with line and column (T-ALLOW-04). Nothing is suppressed without a count.
+- Every masked occurrence is counted. The file summary prints `allowed: <n> (<allow id> x<k>, ...)` and `--show-allowed` prints each one with line and column (T-ALLOW-04). Nothing is suppressed without a count. An occurrence is counted once, for the first allow entry whose match covers it. One that still gives a finding (through `against`), or whose line the rule's filter leaves out, is not counted.
 - `validate` rejects an allow entry whose fixture contains no maskable occurrence (V18), so a dead exception cannot sit in the file.
 - The mutation check deletes each allow entry and requires its fixture to fail (M-ALLOW, §6.3). That proves the exception is doing work.
 
@@ -733,8 +733,8 @@ Parsed with a CommonMark parser that reports source positions, with GitHub-style
 - Block nodes (paragraph, heading, list item, table cell, blockquote, code block, HTML block, definition) are separated by a blank line, which is a segment and paragraph boundary.
 - A link becomes `text (url)`, so a URL containing a forbidden term is checked (T-MD-02). A link whose text is its own URL (`<https://example.com>`) is written once. A link or image title is text a reader sees, so it follows in the same brackets: `text (url title)`.
 - A reference link or image (`[text][ref]`) becomes its text, and each definition (`[ref]: url "title"`) is a block of its own holding `url title`, so each is checked once.
-- Image alt text is kept, followed by its title in brackets when it has one; its URL is not checked, because no reader sees it. HTML tags are removed; their text content is kept. HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03).
-- HTML comments are removed, except scope markers, which §2 consumes first.
+- Image alt text is kept, followed by its title in brackets when it has one; its URL is not checked, because no reader sees it. HTML tags are removed, attributes included; their text content is kept. `<br>` reads as a space, and a block tag (`<p>`, `<li>`, `<td>` and the like) starts a new block; any other tag joins what stands on either side, so `<b>single</b>-handedly` is one word (T-MD-04). HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03).
+- HTML comments are removed, except scope markers, which §2 consumes first. One that is never closed is text.
 - Inline code, fenced code and indented code are checked as text: skipping them would leave a hole in text that is about to be sent (T-MD-07). The info string after a fence is not text.
 - A line break inside a paragraph, soft or hard, stays a line break. The `>` and the indentation that start a continued line are not text.
 - Each region is parsed on its own, so text outside the region cannot change how it is read.
@@ -783,13 +783,13 @@ Known consequences, in both directions. A real sentence that ends with a listed 
 ### 4.8 `forbid`
 
 - Without `near`: each unmasked occurrence of a term in the region is one finding. Reason: `<id> forbidden term "<text>"` (T-FORBID-01).
-- With `near`: an unmasked anchor occurrence is a finding when an unmasked `near` occurrence is in the same segment within `words`. One finding per anchor occurrence; the nearest `near` occurrence is reported (ties: the earlier one). Reason: `<id> "<anchor text>" near "<near text>" (distance <d>, limit <N>)` (T-FORBID-02 to T-FORBID-04).
-- `<text>` is the matched source text after normalisation (§4.2), whitespace collapsed to single spaces, truncated to 60 characters with `...`.
+- With `near`: an unmasked anchor occurrence is a finding when an unmasked `near` occurrence is in the same segment within `words`. One finding per anchor occurrence; the nearest `near` occurrence is reported (ties: the earlier one, then the longer one). An occurrence is in the segment that holds its first character that is not whitespace. Reason: `<id> "<anchor text>" near "<near text>" (distance <d>, limit <N>)` (T-FORBID-02 to T-FORBID-04).
+- `<text>` is the matched source text after normalisation (§4.2), whitespace collapsed to single spaces. Above 60 characters it is cut to its first 57 and `...`. The other quoted texts of §5.3 are written the same way.
 
 ### 4.9 `require_with`
 
-- For each window (per `window`) that contains at least one occurrence of a `when` term, every `with` group must have at least one occurrence in the same window.
-- One finding per failing window, located at the first `when` occurrence in it. Reason: `<id> "<when text>" without <missing> in the same <window>`, where `<missing>` lists each unsatisfied group as `"A"` or `"A" or "B"`, groups joined with ` and ` (T-REQ-01 to T-REQ-04).
+- For each window (per `window`) that contains at least one occurrence of a `when` term, every `with` group must have at least one occurrence that lies wholly in the same window. A `when` occurrence is in the window it starts in.
+- One finding per failing window, located at the first `when` occurrence in it that counts (§2.5), the longest when two start together. Reason: `<id> "<when text>" without <missing> in the same <window>`, where `<missing>` lists each unsatisfied group as `"A"` or `"A" or "B"`, groups joined with ` and ` (T-REQ-01 to T-REQ-04).
 - Example with two groups: `with: [["Quillon Talent"], ["contract"]]` and a Larkspur header naming neither gives `"Larkspur" without "Quillon Talent" and "contract" in the same line`.
 - `window: line` is one source line. Combined with `lines: { only: [dated] }` it checks dated lines one at a time (JD-002). `window: segment` keeps a qualifier in the same sentence as its claim (WL-004).
 - The `with` terms quoted in the reason are the rule's terms, since they are absent from the text.
@@ -800,15 +800,17 @@ Known consequences, in both directions. A real sentence that ends with a listed 
 
 | Form | Examples | Parsed as |
 |---|---|---|
-| Digits | `6`, `1,200`, `12.5`, `99.95`, `1,200.5` | value. A decimal point counts only between digits, so the `.` that ends "12 hours." is not one |
-| Number words | `zero` to `twenty`, `thirty` to `ninety`, compounds such as `twenty-five` or `twenty five`, `hundred`, `a dozen` / `dozen` (12), `half a dozen` (6) | value |
-| Range | `A to B`, `A-B`, A[U+2013]B, A[U+2014]B, `A or B`, `from A to B`, `between A and B` | upper value B, `range: true` |
-| Open-ended | `A+`, `more than A`, `over A`, `at least A`, `upwards of A`, `dozens` (24) | lower value (A plus one step for `more than` and `over`; A otherwise), `open: true`. A **step** is 1 for a whole number and one unit in the last written decimal place otherwise: `over 5` is 6, `over 99.9` is 100.0 |
+| Digits | `6`, `1,200`, `12.5`, `99.95`, `1,200.5` | value. A decimal point counts only between digits, so the `.` that ends "12 hours." is not one. Digits that touch a letter (`w6`, `6th`, `2M`), a chain with two decimal points (`3.2.1`) and a fraction (`½`, which §4.2 turns into `1⁄2`) are not numbers. A comma that does not group thousands separates two numbers (`2,3`) |
+| Number words | `zero` to `twenty`, `thirty` to `ninety`, compounds such as `twenty-five` or `twenty five`, `hundred` / `a hundred`, `a dozen` / `dozen` (12), `half a dozen` / `half dozen` (6). A whole number before `hundred` or `dozen` multiplies it (`two hundred`, `5 dozen`), and a number word below 100 after `hundred` is added, with or without `and` (`two hundred and five`) | value |
+| Range | `A to B`, `A-B`, A[U+2013]B, A[U+2014]B, `A or B`, `from A to B`, `between A and B` | the larger of A and B, `range: true`. A dash makes a range only with no space on either side, so "05/2019 - 5 engineers" is not one |
+| Open-ended | `A+`, `more than A`, `over A`, `at least A`, `upwards of A`, `A or more`, `dozens` (24) | lower value (A plus one step for `more than` and `over`; A otherwise), `open: true`. A **step** is 1 for a whole number and one unit in the last written decimal place otherwise: `over 5` is 6, `over 99.9` is 100.0 |
 | Up-to | `up to A`, `as many as A` | value A, `range: false` |
 
-**Counting a match:** a number expression followed by a `nouns` term with at most `gap_words` words between them, in the same segment. If `near` is set, a `near` term must also be within `near.words` of the number expression in the same segment, or the count is not judged (T-CEIL-03).
+The longest form wins, and no two number expressions overlap. The words of a form belong to it, so the phrase of "more than 5 engineers" starts at "more". Between its words stands one run of whitespace, as in a term (§4.4). A range that ends in `+` (`3-5+`) is open-ended with its larger value, and an open-ended or up-to word before a range changes nothing: the range is read. `thousand`, `million` and larger words are ordinary words (L5).
 
-**Numbers inside hyphenated words.** A word such as `6-engineer`, `12-developer`, `8-data-engineers` or `fourteen-hour` is also read part by part: when its first part is a number expression and a later part is a `nouns` term, it counts, with the parts between as gap words. A rule lists singular and plural nouns (`engineer`, `engineers`), because there is no stemming (T-NUM).
+**Counting a match:** a number expression followed by a `nouns` term with at most `gap_words` words between them, in the same segment. The first unmasked `nouns` occurrence after the number is the one that counts, the longest when two start together. If `near` is set, a `near` term must also be within `near.words` of the number expression in the same segment, or the count is not judged (T-CEIL-03).
+
+**Numbers inside hyphenated words.** A word such as `6-engineer`, `12-developer`, `8-data-engineers` or `fourteen-hour` is also read part by part: when its first part is a number expression and a later part is a `nouns` term, it counts, with the parts between as gap words. The parts of a hyphenated word that stand between a number and its noun are gap words wherever they are: "6-person data-engineers" has two. A rule lists singular and plural nouns (`engineer`, `engineers`), because there is no stemming (T-NUM).
 
 **Decision:**
 
@@ -833,7 +835,7 @@ Reserved for `status_gate` (§0.2).
 
 ### 4.12 Duplicates and ordering
 
-- Two matches of the same rule with overlapping spans are one finding (the longer match is reported) (T-OUT-04).
+- Two matches of the same rule with overlapping spans are one finding (the longer match is reported) (T-OUT-04). The longest is kept first, then the next longest that overlaps nothing kept; of two equally long, the earlier.
 - Two different rules matching the same text are two findings.
 - Findings are sorted by file (argument order), line, column, rule ID. Two runs over the same input produce byte-identical output (T-OUT-05).
 
@@ -1193,17 +1195,17 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - npm audit --omit=dev --audit-level=high             # runtime dependencies only
 - npm run build
 - npm run check
-- npx claims-lint validate --rules examples/jane-doe/rules.yaml
-- npx claims-lint validate --rules examples/wrenfield-aq/rules.yaml
-- npx claims-lint selftest --rules examples/jane-doe/rules.yaml --mutate
-- npx claims-lint selftest --rules examples/wrenfield-aq/rules.yaml --mutate
+- npx --no-install claims-lint validate --rules examples/jane-doe/rules.yaml
+- npx --no-install claims-lint validate --rules examples/wrenfield-aq/rules.yaml
+- npx --no-install claims-lint selftest --rules examples/jane-doe/rules.yaml --mutate
+- npx --no-install claims-lint selftest --rules examples/wrenfield-aq/rules.yaml --mutate
 - scripts/expect-all.sh tests/meta                      # the selftest can fail
 - scripts/expect.sh tests/golden/bad-resume.expected -- \
-    npx claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml
+    npx --no-install claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml
 - scripts/expect.sh tests/golden/product-page.expected -- \
-    npx claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
-- npx claims-lint drift --rules examples/jane-doe/rules.yaml
-- npx claims-lint drift --rules examples/wrenfield-aq/rules.yaml
+    npx --no-install claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
+- npx --no-install claims-lint drift --rules examples/jane-doe/rules.yaml
+- npx --no-install claims-lint drift --rules examples/wrenfield-aq/rules.yaml
 - node scripts/check-deps.js
 - secret scan over full history (gitleaks, version pinned)
 - scripts/public-readiness.sh --ci                      # P1, P2, P3, P7, P11, P13, P14
@@ -1212,7 +1214,7 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 
 - It runs on every pull request and on every push to `main`, with `permissions: contents: read` and nothing more.
 - Every `uses:` is pinned to a full commit SHA (P13).
-- Every `npx claims-lint` step runs as `npx --no-install claims-lint`, so CI runs this project's own `bin` and never downloads a registry package of the same name.
+- Every `npx` step has `--no-install`, so CI runs this project's own `bin` and never downloads a registry package of the same name. The build makes `dist/cli.js` executable: npx does so only when it first links the package, not when the npm cache is restored from an earlier run.
 - The CI job starts at M0 with the steps whose commands exist then (checkout, setup-node, `npm ci`, the audit, build, `npm run check`, the two `validate` commands) and grows by milestone.
 - The expected-FAIL step means CI shows the gate rejecting bad input on every run, not only passing.
 - Steps for commands that do not exist yet are added in the milestone that builds them; CI never runs a command that is expected to be missing.

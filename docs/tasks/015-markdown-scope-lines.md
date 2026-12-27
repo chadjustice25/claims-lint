@@ -1,5 +1,5 @@
 # 015-markdown-scope-lines (milestone M1)
-**Status:** open · **Branch:** `task/015-markdown-scope-lines`
+**Status:** merged · **Branch:** `task/015-markdown-scope-lines`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "015-markdown-scope-lines",
  "family": "code",
  "task_type": "text-pipeline",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/015-markdown-scope-lines",
  "owns": [
@@ -121,7 +121,19 @@ Name each test with its ID from §8.1. Each asserts the full returned value, not
 - `--between` and any skip marker (§0.2, §2.2).
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `9573916` (worker) and `54b2322` (orchestrator), fast-forward on `b515c89`. Attempt 1 passed the gate with the ownership check on, with 395 tests; the merged commit passes it with 404: `PASS npm-check: type check clean, 404 tests passed in 20 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 206,916 tokens, 28 tool calls, about 13 minutes. Merged = first gate-passed commit: no.
+
+- Exported beyond the order: `splitLines`, `fencedBlocks`, `flattenDetailed` and `selectorsOf`. `passes(filter, line, selected)` takes the set that `selectLines` gives for `selectorsOf(filter)`.
+- A region with no lines has `firstLine` one more than `lastLine`.
+- 1 MB of mixed Markdown takes about 7 seconds to flatten, 6 of them in the parser. Flatten a region once, not once per rule.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the source in full, probed it, and fixed four defects that the gate had passed (`54b2322`):
+
+1. `<br>` and block tags added nothing, so `nine<br>engineers` read as one word and the claim was missed.
+2. Code blocks were tracked by hand. An indented fence, or one behind a quote mark, ended the block too early, so a marker shown as code could end the checked region in silence. The parser now says where a block ends.
+3. The same tracking gave a false error after a code block that ended with its list item.
+4. A marker comment split over lines was read as an ordinary comment, so its section was never checked.
+
+26 deliberate breakages of the source: the tests catch 23 (three of them only after tests were added), and three change no result.
