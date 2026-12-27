@@ -1,0 +1,276 @@
+import { describe, expect, it } from "vitest";
+import { compareDecimal, findNumbers } from "../../../src/match/numbers.js";
+import type { NumberExpr } from "../../../src/match/numbers.js";
+
+// DESIGN.md 4.10. Each row: the text and every expression found, as
+// [the text of its span, value, range, open]. The span is checked as an
+// exact start and end, found by searching for the phrase from the end of the one before.
+
+type Row = [string, [string, string, boolean, boolean][]];
+
+function expected(text: string, want: Row[1]): NumberExpr[] {
+  let from = 0;
+  return want.map(([phrase, value, range, open]) => {
+    const i = text.indexOf(phrase, from);
+    if (i === -1) throw new Error(`row error: ${JSON.stringify(phrase)} not in ${JSON.stringify(text)}`);
+    from = i + phrase.length;
+    return { start: i, end: i + phrase.length, value, range, open };
+  });
+}
+
+function table(rows: Row[]): void {
+  for (const [text, want] of rows) {
+    it(JSON.stringify(text), () => {
+      expect(findNumbers(text)).toEqual(expected(text, want));
+    });
+  }
+}
+
+const one = (phrase: string, value: string, range = false, open = false): Row[1] => [[phrase, value, range, open]];
+
+describe("T-NUM: digits", () => {
+  table([
+    ["6", one("6", "6")],
+    ["Mentored 6 engineers.", one("6", "6")],
+    ["1,200", one("1,200", "1200")],
+    ["1,200,300", one("1,200,300", "1200300")],
+    ["12.5", one("12.5", "12.5")],
+    ["99.95", one("99.95", "99.95")],
+    ["1,200.5", one("1,200.5", "1200.5")],
+    ["0.30", one("0.30", "0.30")],
+    ["12 hours.", one("12", "12")],
+    ["It took 12.", one("12", "12")],
+    ["12.", one("12", "12")],
+    ["a comma that does not group: 2,3", [["2", "2", false, false], ["3", "3", false, false]]],
+    ["1,2000", [["1", "1", false, false], ["2000", "2000", false, false]]],
+    ["1,20", [["1", "1", false, false], ["20", "20", false, false]]],
+    ["1234,567", [["1234", "1234", false, false], ["567", "567", false, false]]],
+    ["1,200abc", [["1", "1", false, false]]],
+    ["7 8 9", [["7", "7", false, false], ["8", "8", false, false], ["9", "9", false, false]]],
+  ]);
+});
+
+describe("T-NUM: number words", () => {
+  table([
+    ["zero", one("zero", "0")],
+    ["seven", one("seven", "7")],
+    ["Eleven", one("Eleven", "11")],
+    ["nineteen", one("nineteen", "19")],
+    ["twenty", one("twenty", "20")],
+    ["ninety", one("ninety", "90")],
+    ["twenty-five", one("twenty-five", "25")],
+    ["twenty five", one("twenty five", "25")],
+    ["TWENTY-FIVE", one("TWENTY-FIVE", "25")],
+    ["twenty-\nfive", one("twenty-\nfive", "25")],
+    ["twenty\nfive", one("twenty\nfive", "25")],
+    ["twenty\n\nfive", [["twenty", "20", false, false], ["five", "5", false, false]]],
+    ["twenty   five", one("twenty   five", "25")],
+    ["twenty ten", [["twenty", "20", false, false], ["ten", "10", false, false]]],
+    ["ninety nine", one("ninety nine", "99")],
+    ["hundred", one("hundred", "100")],
+    ["a hundred", one("a hundred", "100")],
+    ["dozen", one("dozen", "12")],
+    ["a dozen", one("a dozen", "12")],
+    ["half a dozen", one("half a dozen", "6")],
+    ["half dozen", one("half dozen", "6")],
+    ["two hundred", one("two hundred", "200")],
+    ["5 dozen", one("5 dozen", "60")],
+    ["5 hundred", one("5 hundred", "500")],
+    ["twenty five hundred", one("twenty five hundred", "2500")],
+    ["two dozen", one("two dozen", "24")],
+    ["two hundred and five", one("two hundred and five", "205")],
+    ["two hundred five", one("two hundred five", "205")],
+    ["a hundred and twenty", one("a hundred and twenty", "120")],
+    ["three hundred sixty five", one("three hundred sixty five", "365")],
+    ["one hundred and one", one("one hundred and one", "101")],
+    ["two hundred and", [["two hundred", "200", false, false]]],
+    ["2.5 dozen", [["2.5", "2.5", false, false], ["dozen", "12", false, false]]],
+    ["a half", []],
+    ["a a dozen", one("a dozen", "12")],
+    ["dozens", one("dozens", "24", false, true)],
+    ["dozens of engineers", one("dozens", "24", false, true)],
+  ]);
+});
+
+describe("T-NUM: ranges", () => {
+  table([
+    ["3 to 5", one("3 to 5", "5", true)],
+    ["3-5", one("3-5", "5", true)],
+    ["3\u20135", one("3\u20135", "5", true)],
+    ["3\u20145", one("3\u20145", "5", true)],
+    ["3 or 5", one("3 or 5", "5", true)],
+    ["5 to 3", one("5 to 3", "5", true)],
+    ["from 3 to 5", one("from 3 to 5", "5", true)],
+    ["between 3 and 5", one("between 3 and 5", "5", true)],
+    ["three to five", one("three to five", "5", true)],
+    ["six to eight", one("six to eight", "8", true)],
+    ["twenty-five to thirty", one("twenty-five to thirty", "30", true)],
+    ["3-12", one("3-12", "12", true)],
+    ["3-12 developers", one("3-12", "12", true)],
+    ["99.9-100.0", one("99.9-100.0", "100.0", true)],
+    ["from 3-5", one("3-5", "5", true)],
+    ["05/2019 - 5 engineers", [["05", "05", false, false], ["2019", "2019", false, false], ["5", "5", false, false]]],
+    ["3 - 5", [["3", "3", false, false], ["5", "5", false, false]]],
+    ["3 -5", [["3", "3", false, false], ["5", "5", false, false]]],
+    ["3 to", one("3", "3")],
+    ["3 to x", one("3", "3")],
+    ["3 to\n\n5", [["3", "3", false, false], ["5", "5", false, false]]],
+    ["3 to\n5", one("3 to\n5", "5", true)],
+    ["3-5-8", [["3-5", "5", true, false], ["8", "8", false, false]]],
+    ["from 3", one("3", "3")],
+    ["between 3 or 5", one("3 or 5", "5", true)],
+  ]);
+});
+
+describe("T-NUM: open-ended and up-to", () => {
+  table([
+    ["8+", one("8+", "8", false, true)],
+    ["5+ engineers", one("5+", "5", false, true)],
+    ["5+engineers", one("5+", "5", false, true)],
+    ["3-5+", one("3-5+", "5", true, true)],
+    ["3 to 5+", one("3 to 5+", "5", true, true)],
+    ["more than 4", one("more than 4", "5", false, true)],
+    ["More Than 4", one("More Than 4", "5", false, true)],
+    ["more\nthan 4", one("more\nthan 4", "5", false, true)],
+    ["over 5", one("over 5", "6", false, true)],
+    ["over 99.9", one("over 99.9", "100.0", false, true)],
+    ["over 0.30", one("over 0.30", "0.31", false, true)],
+    ["over 999", one("over 999", "1000", false, true)],
+    ["over 1,200", one("over 1,200", "1201", false, true)],
+    ["over five", one("over five", "6", false, true)],
+    ["at least 5", one("at least 5", "5", false, true)],
+    ["upwards of 5", one("upwards of 5", "5", false, true)],
+    ["5 or more", one("5 or more", "5", false, true)],
+    ["five or more", one("five or more", "5", false, true)],
+    ["up to 5", one("up to 5", "5")],
+    ["Up to 13 hours", one("Up to 13", "13")],
+    ["as many as 5", one("as many as 5", "5")],
+    ["as many as five", one("as many as five", "5")],
+    ["up to 3-5", one("3-5", "5", true)],
+    ["up to three to five", one("three to five", "5", true)],
+    ["more than 3 to 5", one("3 to 5", "5", true)],
+    ["over 5+", one("5+", "5", false, true)],
+    ["at least 5 or more", one("5 or more", "5", false, true)],
+    ["more than a dozen", one("more than a dozen", "13", false, true)],
+    ["over", []],
+    ["more than", []],
+    ["more than many", []],
+    ["up", []],
+    ["as many as", []],
+    ["at least", []],
+  ]);
+});
+
+describe("T-NUM: edges, hyphenated words and units", () => {
+  table([
+    ["6-engineer", one("6", "6")],
+    ["12-developer", one("12", "12")],
+    ["8-data-engineers", one("8", "8")],
+    ["fourteen-hour", one("fourteen", "14")],
+    ["a 6-engineer team", one("6", "6")],
+    ["x-6", one("6", "6")],
+    ["40%", one("40", "40")],
+    ["30.5 percent", one("30.5", "30.5")],
+    ["31 per cent", one("31", "31")],
+    ["(6)", one("6", "6")],
+    ["\"6\"", one("6", "6")],
+    ["6/7", [["6", "6", false, false], ["7", "7", false, false]]],
+    ["$2 million", one("2", "2")],
+  ]);
+});
+
+describe("T-NUM: text that only looks like a number expression finds nothing", () => {
+  const nothing = [
+    "w6", "6th", "2M", "3.2.1", "\u00BD", "2\u00BD", "1\u20442", "21\u20442", "often", "someone", "sixth",
+    "network", "ten2", "2ten", "5k", "x2", "1.2.3.4", "$2M", "tenth", "seventeenth", "a hundredth", "adozen",
+    "dozenss", "hundreds", "thousand", "million", "many engineers", "seis", "2.5.1 engineers", "v1.2.3", "overt",
+    "fourty", "0x10", "3e5", "1st", "2nd", "10x", "3.2.1.", "\u0663", "a", "half", "and", "to", "or", "from", "between",
+  ];
+  for (const t of nothing) {
+    it(JSON.stringify(t), () => {
+      expect(findNumbers(t)).toEqual([]);
+    });
+  }
+
+  it("overt 5: the 5 is found, and is not open", () => {
+    expect(findNumbers("overt 5")).toEqual([{ start: 6, end: 7, value: "5", range: false, open: false }]);
+  });
+  it("a number that touches a letter does not hide its neighbour", () => {
+    expect(findNumbers("6th 7")).toEqual([{ start: 4, end: 5, value: "7", range: false, open: false }]);
+    expect(findNumbers("w6 7 2M")).toEqual([{ start: 3, end: 4, value: "7", range: false, open: false }]);
+  });
+  it("a range does not form around a number that touches a letter", () => {
+    expect(findNumbers("3-5x")).toEqual([{ start: 0, end: 1, value: "3", range: false, open: false }]);
+    expect(findNumbers("x3-5")).toEqual([{ start: 3, end: 4, value: "5", range: false, open: false }]);
+  });
+});
+
+describe("T-NUM: spans never overlap and stay in order", () => {
+  it("on a mixed sentence", () => {
+    const t = "from 3 to 5, over 7, twenty-five or more, 3-5+ and up to a hundred, half a dozen, 1,2,3.";
+    const r = findNumbers(t);
+    for (let i = 1; i < r.length; i++) expect((r[i] as NumberExpr).start).toBeGreaterThanOrEqual((r[i - 1] as NumberExpr).end);
+    expect(r.map((x) => t.slice(x.start, x.end))).toEqual([
+      "from 3 to 5", "over 7", "twenty-five or more", "3-5+", "up to a hundred", "half a dozen", "1", "2", "3",
+    ]);
+    expect(r.map((x) => [x.value, x.range, x.open])).toEqual([
+      ["5", true, false], ["8", false, true], ["25", false, true], ["5", true, true], ["100", false, false],
+      ["6", false, false], ["1", false, false], ["2", false, false], ["3", false, false],
+    ]);
+  });
+});
+
+describe("T-NUM: exact decimals", () => {
+  const cmp: [string, string, -1 | 0 | 1][] = [
+    ["0.3", "0.30", 0],
+    ["0.30", "0.3", 0],
+    ["99.95", "99.9", 1],
+    ["99.9", "99.95", -1],
+    ["12", "12.5", -1],
+    ["12.5", "12", 1],
+    ["12", "12.0", 0],
+    ["007", "7", 0],
+    ["0", "0.000", 0],
+    ["10", "9", 1],
+    ["9", "10", -1],
+    ["100.0", "99.99", 1],
+    ["1200", "1199.999999", 1],
+    ["0.000001", "0", 1],
+    ["5", "5", 0],
+    ["9007199254740993", "9007199254740992", 1],
+    ["0.1000000000000000055511151231257827", "0.1", 1],
+  ];
+  for (const [a, b, want] of cmp) {
+    it(`compareDecimal(${a}, ${b}) is ${want}`, () => {
+      expect(compareDecimal(a, b)).toBe(want);
+    });
+  }
+  it("a number of 200,000 digits is one expression, compared exactly", () => {
+    const big = "9".repeat(200000);
+    const r = findNumbers(big);
+    expect(r).toEqual([{ start: 0, end: 200000, value: big, range: false, open: false }]);
+    expect(compareDecimal(big, "9".repeat(199999) + "8")).toBe(1);
+    expect(compareDecimal(big, big)).toBe(0);
+  });
+});
+
+describe("T-NUM: worst cases are linear", () => {
+  const units = ["to 5 ", "5-", "5,", "5 ", "twenty ", "hundred ", "dozen ", "more than ", "over ", "a ", "half ", "and ", "0", " "];
+  for (const u of units) {
+    it(`20,000 repeats of ${JSON.stringify(u)}`, () => {
+      const t = u.repeat(20000);
+      const a = performance.now();
+      const r = findNumbers(t);
+      const ms = performance.now() - a;
+      expect(ms).toBeLessThan(2000);
+      for (let i = 1; i < r.length; i++) expect((r[i] as NumberExpr).start).toBeGreaterThanOrEqual((r[i - 1] as NumberExpr).end);
+    });
+  }
+  it("200,000 spaces and 200,000 digits", () => {
+    for (const t of [" ".repeat(200000), "1".repeat(200000), "5" + " ".repeat(200000) + "to" + " ".repeat(200000) + "6", "5,".repeat(100000)]) {
+      const a = performance.now();
+      findNumbers(t);
+      expect(performance.now() - a).toBeLessThan(2000);
+    }
+  });
+});
