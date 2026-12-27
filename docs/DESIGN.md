@@ -738,14 +738,14 @@ Parsed with a CommonMark parser that reports source positions, with GitHub-style
 - Block nodes (paragraph, heading, list item, table cell, blockquote, code block, HTML block, definition) are separated by a blank line, which is a segment and paragraph boundary.
 - A link becomes its text, joined to what stands on either side, so `[world](address)-class` reads as `world-class`. Its address and title are checked too, **apart** from the sentence: `address title` is a block of its own, after the rest of the region's text (T-MD-02). So a proximity rule never pairs a word of the sentence with one of the address, and a heading's text is only what a reader sees. A link whose text is its own address, formatted or not, is checked once. An image's title is apart in the same way.
 - A reference link or image (`[text][ref]`) becomes its text, and each definition (`[ref]: url "title"`) is a block of its own holding `url title`, so each is checked once.
-- An image's description (its alt text) is flattened by these same rules, as inline text: its tags, comments and nested links are read as they are elsewhere. Its address is not checked, because no reader sees it. HTML tags are removed, attributes included; their text content is kept. `<br>` reads as a space, and a block tag (`<p>`, `<li>`, `<td>` and the like) starts a new block; any other tag joins what stands on either side, so `<b>single</b>-handedly` is one word (T-MD-04). A removed tag or comment never makes a blank line: `world`, a line holding only `<i>`, and `class</i>` are one paragraph. HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03), in HTML as a browser does it: any number of leading zeros, and the forms that need no `;`.
+- An image's description (its alt text) is flattened by these same rules, as inline text: its tags and comments are read as they are elsewhere, and of a link or an image inside it only the text. Its address is not checked, because no reader sees it. HTML tags are removed, attributes included; their text content is kept. `<br>` reads as a space, and a block tag (`<p>`, `<li>`, `<td>` and the like) starts a new block; any other tag joins what stands on either side, so `<b>single</b>-handedly` is one word (T-MD-04). A tag or comment removed from a paragraph never makes a blank line in it: `world`, a line holding only `<i>`, and `class</i>` are one paragraph. HTML entities are decoded (`&mdash;` becomes U+2014) (T-MD-03), in HTML as a browser does it: any number of leading zeros, and the forms that need no `;`.
 - Digits, `TM` or `SM` alone in a `<sup>` read as the superscript character (`²`, `™`, `℠`), and a footnote reference whose label is a number (`[^1]`) reads as `¹`. Both are then note marks (§4.2).
 - HTML comments are removed, except scope markers, which §2 consumes first. A comment opened in HTML runs to the next `-->` outside code, over blank lines too; `<!-->` and `<!--->` are whole comments. One that is never closed is text.
-- A footnote definition (`[^1]: ...`) is text, flattened like any other. The CommonMark parser takes a short one for a link definition; the tool does not.
+- A footnote definition (`[^1]: ...`) is text, flattened like any other. The CommonMark parser takes a short one for a link definition; the tool does not. The label of a numbered one is not text.
 - Inline code, fenced code and indented code are checked as text: skipping them would leave a hole in text that is about to be sent (T-MD-07). The info string after a fence is not text.
 - A line break inside a paragraph, soft or hard, stays a line break. The `>` and the indentation that start a continued line are not text.
 - Each region is parsed on its own, so text outside the region cannot change how it is read.
-- A `.md` line that starts with more than 100 `>`, with or without spaces between them, is ERROR wherever it stands (NSZ-19): the parser would need minutes for quotations that deep.
+- A `.md` line that starts with more than 100 markers of quotations or list items, in any mixture (`>`, `-`, `1.`), is ERROR wherever it stands (NSZ-19): the parser would need minutes for nesting that deep. A line of dashes or asterisks alone nests nothing.
 
 ### 4.4 Terms
 
@@ -1008,7 +1008,7 @@ Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-19; 12 and 13 are reser
 | NSZ-16 | an input file that is missing or cannot be read | `cannot read "<file>": <reason>`, the reasons as in NSZ-01 |
 | NSZ-17 | the JSON report cannot be written | `cannot write "<path>": <reason>` |
 | NSZ-18 | selftest: every rule is retired | `no rules to test in "<path>" (<n> retired)` |
-| NSZ-19 | a `.md` line that nests quotations more than 100 deep | `"<file>":<line>: quotations nested more than 100 deep` |
+| NSZ-19 | a `.md` line that nests quotations or lists more than 100 deep | `"<file>":<line>: quotations or lists nested more than 100 deep` |
 
 The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker it names. The first one in the file is reported.
 

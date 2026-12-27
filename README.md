@@ -148,7 +148,8 @@ Each order's file ends with its result, including what went wrong. These are the
 | [019](docs/tasks/019-samples-adversarial.md) | Samples and adversarial cases | 0 | - |
 | [020](docs/tasks/020-readiness-scripts.md) | Checks before going public | 1 | 274,873 |
 | [021](docs/tasks/021-first-run-fixes.md) | Fixes from the first real runs | 0 | - |
-| **Total** | | **22** | **3,354,618** |
+| [022](docs/tasks/022-review-fixes-text.md) | Fixes from a review: reading text | 1 | 352,335 |
+| **Total** | | **23** | **3,706,953** |
 
 Orders with no attempts were done by the orchestrator. Its own tokens, and those of the reviews, are not in the table.
 

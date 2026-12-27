@@ -1,5 +1,5 @@
 # 022-review-fixes-text (milestone M1)
-**Status:** open · **Branch:** `task/022-review-fixes-text`
+**Status:** merged · **Branch:** `task/022-review-fixes-text`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "022-review-fixes-text",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/022-review-fixes-text",
  "owns": [
@@ -119,6 +119,7 @@ Everything a reader sees in a file reaches the rules as the reader sees it, at t
 
 ## Known gaps
 - A term wholly inside an address is found there, once per link: two links to one address give two findings.
+- Tens of thousands of `<!--` that are never closed, in one paragraph, take seconds in the parser (72,000 characters: 6 seconds).
 - A date range split by hard wrapping over two lines is not a date range (§2.5 looks at lines).
 
 ## Done when
@@ -134,7 +135,19 @@ Everything a reader sees in a file reaches the rules as the reader sees it, at t
 - The scripts, and what the commands print.
 
 ## Result
-Not started.
+Merged 2026-12-27 as `e11028d` (worker) and `764de0b` (orchestrator), fast-forward on `fc40d23`. Attempt 1 passed the gate with 1,410 tests; the merged commit passes it with the ownership check on and 1,421: `PASS npm-check: type check clean, 1421 tests passed in 54 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 352,335 tokens, 84 tool calls, about 43 minutes. Merged = first gate-passed commit: no.
+
+- All 23 items are fixed. A-F18 is right by the design as it now stands: the address of a link inside an image description is not checked, because nobody sees it.
+- The new function is `regionText` in `src/text/region.ts`.
+- Order 023 finds the note marks and `⓫` end to end: the matcher still took them for digits. Two tests are marked `it.todo` for it.
+- On a loaded machine, tests that start a process sometimes passed vitest's limit of 5 seconds. The limit is now 30.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-Not started.
+The orchestrator read the source in full, probed it, and changed three things that the gate had passed:
+
+1. 200 KB of nested list markers hung the parser, as quotations did in A-F25. NSZ-19 now counts both.
+2. A paragraph with 15,000 `<sup>2</sup>` took 6 seconds. It now takes 0.2.
+3. The address of a link inside an image description was checked, although nobody sees it.
+
+48 deliberate breakages: the worker's tests caught 33. Ten more are caught after nine tests were added, one is the hand-over of `apart`, which only order 023 uses, and four change no result.
