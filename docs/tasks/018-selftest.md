@@ -1,5 +1,5 @@
 # 018-selftest (milestone M1)
-**Status:** open · **Branch:** `task/018-selftest`
+**Status:** merged · **Branch:** `task/018-selftest`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "018-selftest",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/018-selftest",
  "owns": [
@@ -119,7 +119,16 @@ Name each test with its ID from §8.1. Tests in `tests/cli/` spawn the built com
 - Samples, goldens and `tests/adversarial/` (019).
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `073a3e1` (worker) and `589c0d0` (orchestrator), fast-forward on `d039798`. Attempt 1 passed the gate with the ownership check on, with 1,140 tests; the merged commit passes it with 1,145: `PASS npm-check: type check clean, 1145 tests passed in 41 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 254,772 tokens, 63 tool calls, about 20 minutes. Merged = first gate-passed commit: no.
+
+- `selftest` passes on both examples: 39 fixtures for Jane Doe and 29 for Wrenfield Labs.
+- V18 made some rules files in older tests invalid. Three of them were given an exception that permits something; the errors they expect are unchanged.
+- Settled by the worker and now in DESIGN.md: `selftest` prints no first line when nothing was run, and NSZ-18 comes before `--only`.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the source in full and ran the built command on rules files that hold several errors at once, fixtures that cannot be judged, and repeated and reordered `--only` IDs. No wrong result was found.
+
+The orchestrator changed the wording `1 rules` and `1 failures`, put the result line of an ERROR in one place, and fixed a test helper that passed any result line it could not read.
+
+55 deliberate breakages of the source, 32 by the worker and 23 by the orchestrator: the tests catch 52, five of them only after tests were added. Three change no result.

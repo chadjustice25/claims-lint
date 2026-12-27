@@ -964,6 +964,8 @@ PASS claims-lint version: 1.1.0
 
 Fixture and mutant counts above are illustrative; the validate line is exact for Jane's rules (M0); Wrenfield's is in §1.9.
 
+A count of one is singular in the lines of `validate` and `selftest` too (`1 rule`, `1 fixture`, `1 failure`).
+
 A regex a caller can use: `^(PASS|FAIL|ERROR) claims-lint( [a-z]+)?: ` (T-OUT-01).
 
 ### 5.7 ERROR conditions ("no silent zero")
@@ -1008,7 +1010,7 @@ The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker
 
 ### 6.1 Controls
 
-The first line is `claims-lint 1.1.0  rules: <path>  (5 rules run, 0 retired skipped)`, and with `--only` `(2 of 5 rules run, 0 retired skipped)`. Then one line follows for each fixture, rule by rule in the order of the file: must_fail, must_pass, allow, known_limits.
+The first line is `claims-lint 1.1.0  rules: <path>  (5 rules run, 0 retired skipped)`, and with `--only` `(2 of 5 rules run, 0 retired skipped)`. Then one line follows for each fixture, rule by rule in the order of the file, whatever the order of the IDs after `--only`: must_fail, must_pass, allow, known_limits. When no fixture is run (an invalid rules file, no rule to test), there is no such line and no first line either.
 
 For each rule with `status` `candidate` or `approved` (filtered by `--only`):
 
@@ -1049,7 +1051,7 @@ Output for each survivor: `SURVIVED <id> <operator>: <detail>`, for example `SUR
 
 ### 6.4 No silent zero inside the selftest
 
-- A selftest that loads zero rules is ERROR: after `--only`, NSZ-10; when every rule in the file is retired, NSZ-18.
+- A selftest that loads zero rules is ERROR: after `--only`, NSZ-10; when every rule in the file is retired, NSZ-18, whatever `--only` says.
 - The result line always prints the number of fixtures and mutants run, so "0 fixtures, 0 failures" is visible. Zero fixtures cannot occur: V08 rejects it first (T-SELF-06).
 
 ### 6.5 The selftest must be able to fail (meta-tests)
