@@ -1,5 +1,5 @@
 # 020-readiness-scripts (milestone M4)
-**Status:** open · **Branch:** `task/020-readiness-scripts`
+**Status:** merged · **Branch:** `task/020-readiness-scripts`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "020-readiness-scripts",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/020-readiness-scripts",
  "owns": [
@@ -16,7 +16,8 @@
   "scripts/check-provenance.js",
   "scripts/public-readiness.sh",
   "scripts/term-overlap.js",
-  "tests/readiness/"
+  "tests/readiness/",
+  "tests/unit/ci/workflow.test.ts"
  ],
  "forbids": [
   "README.md",
@@ -72,6 +73,7 @@ One command says whether this repository is fit to be public, and CI runs the pa
 - `scripts/check-deps.js`, `scripts/term-overlap.js`, `scripts/check-provenance.js` and `scripts/public-readiness.sh` (all new)
 - `.github/workflows/ci.yml`
 - `tests/readiness/` (new)
+- `tests/unit/ci/workflow.test.ts`, which pins the steps of the CI job
 
 Nothing else. No new dependency: the scripts use Node's own modules, the YAML package that is already a dependency, and the built command.
 
@@ -120,7 +122,20 @@ In `tests/readiness/`, each test in a throwaway repository or folder that it mak
 - Pushing, and the visibility of the repository.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `7cf3166` (worker) and `cb11e3a` (orchestrator), fast-forward on `e863720`. Attempt 1 passed the gate with 1,310 tests; the merged commit passes it with 1,319: `PASS npm-check: type check clean, 1319 tests passed in 53 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 274,873 tokens, 61 tool calls, about 41 minutes. Merged = first gate-passed commit: no.
+
+- The gate first failed on ownership. The order was wrong, not the work: `tests/unit/ci/workflow.test.ts` pins the CI steps, so it has to change with them. It is now on the list.
+- `scripts/public-readiness.sh --ci` passes its 8 items on this repository.
+- `--local` passes 12 of its 13 items with the maintainer's private inputs and rules not yet approved. P16 is an ERROR: `docs/DESIGN.md` explains markers, and `--scope whole` refuses the ones in its code blocks. Order 021 fixes that.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the scripts in full, compared the whole-word search with a reference on 3,750 random lines (nothing missed), and compared the pinned gitleaks download with its checksum.
+
+Three things were changed after the gate had passed:
+
+- **A miss.** git writes a file name that is not plain ASCII as escape codes, so a private word with an accent, in the name of a file that is only in history, was not found.
+- **CI on pull requests.** GitHub makes the merge commit it checks out there, with its own identity, so P7 could never pass. The readiness step now runs on pushes only.
+- **Tests.** Merges, binary files, staged files, `docs/DESIGN.md` in P16 and six of the seven limits in P1 were handled but not tested.
+
+74 deliberate breakages of the scripts and the CI file, 36 by the worker and 38 by the orchestrator: the tests catch 73, nine of them only after tests were added. One changes no result, because gitleaks reads every branch by default.

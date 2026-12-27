@@ -1250,6 +1250,8 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
                                                         # (P4, P5, P6, P12, P16 need private inputs: local only)
 ```
 
+- gitleaks is installed before `npm run check`, because the tests of the readiness scripts run it.
+- `scripts/public-readiness.sh --ci` runs on pushes only. On a pull request GitHub checks out a merge commit that it makes itself, so P7 could never pass there.
 - It runs on every pull request and on every push to `main`, with `permissions: contents: read` and nothing more.
 - Every `uses:` is pinned to a full commit SHA (P13).
 - Every `npx` step has `--no-install`, so CI runs this project's own `bin` and never downloads a registry package of the same name. The build makes `dist/cli.js` executable: npx does so only when it first links the package, not when the npm cache is restored from an earlier run.
@@ -1268,7 +1270,8 @@ MIT, chosen by the maintainer on 2026-12-26. `LICENSE` holds the standard MIT te
 - Each item prints `ok P<n> <item>`; the last line is `PASS public-readiness: <n> items`, `FAIL public-readiness: P<n> <what was found>` or `ERROR public-readiness: <reason>`, with exit codes 0, 1 and 3.
 - A check that could not run is an ERROR, never a pass: a tool that is not installed, an unset or missing private input, a list with no usable line, a shallow clone.
 - A list line that is blank is an ERROR, because an empty pattern matches everything or, in some versions of `grep`, nothing.
-- What a private pattern matched is never printed. P4 and P6 print the number of matching lines and the files or commits they are in.
+- P4 and P6 search the tracked files and their names, the message and patch of every commit on every ref (merges against each parent, binary files as text, names with accents as letters), and the names of refs and the messages of tags. The commands in the table are the short form.
+- What a private pattern matched is never printed. P4 and P6 print the number of matching lines and the files or commits they are in. A file whose own name matches is counted and not named.
 
 | ID | Item | Check |
 |---|---|---|
@@ -1287,7 +1290,7 @@ MIT, chosen by the maintainer on 2026-12-26. `LICENSE` holds the standard MIT te
 | P13 | Actions pinned | every `uses:` line in `.github/workflows/` matches `@[0-9a-f]{40}` |
 | P14 | No private files tracked; no accidental npm publish | `git ls-files \| grep -i private` prints nothing; `node -e "process.exit(require('./package.json').private===true?0:1)"` |
 | P15 | Fictional names searched | **advisory** (§9.3 item 1) |
-| P16 | The repo's own prose passes the maintainer's private rules (local) | `claims-lint check README.md docs/DESIGN.md --rules "$PRIVATE_RULES" --scope whole` exits 0 or 1 with advisory findings only |
+| P16 | The repo's own prose passes the maintainer's private rules (local) | `claims-lint check README.md docs/DESIGN.md --rules "$PRIVATE_RULES" --scope whole` exits 0. Advisory findings alone do not change the exit code (§5.5) |
 
 **P12.** The table in the README has one row for each work order with status `merged`: its number, the tokens its workers used and the number of attempts. A row passes when the harness log holds that many attempt records for the order and their tokens add up to the figure. An order the orchestrator did itself has no attempt record and is written `0` attempts and `-` tokens. A total under the table must be the sum of its rows. A missing row, an extra row and a figure that differs are each a FAIL.
 

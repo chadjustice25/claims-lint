@@ -48,6 +48,8 @@ node dist/cli.js selftest --rules examples/jane-doe/rules.yaml
 | `selftest --rules RULES` | Runs every rule against its own examples, and fails if one does not give its stated result |
 | `validate --rules RULES` | Checks the rules file itself |
 
+`npm run check` runs the tests. Some of them need [gitleaks](https://github.com/gitleaks/gitleaks) on your PATH.
+
 | Exit code | Meaning |
 |---|---|
 | 0 | PASS. The text was checked and no error was found |
@@ -117,7 +119,7 @@ AI agents wrote the code, and I ran the process. I set the scope, settled the de
 2. **Work orders.** An orchestrating agent (Claude Opus or Claude Fable) cut the work into the orders in [`docs/tasks/`](docs/tasks). Each names the files a worker may change, the checks it must pass and what is out of scope.
 3. **One worker per order.** A smaller model (Claude Sonnet 5.5) built each one in its own copy of the repository.
 4. **A gate.** A script decided whether the work passed: type check, every test, and no file changed that the order does not list.
-5. **A reading after the gate.** The orchestrator read the code and broke it on purpose to see whether a test noticed. It changed something in every order from 014 to 018 after the gate had passed, among them real bugs: `nine<br>engineers` was read as one word, and "no more than five" as six or more.
+5. **A reading after the gate.** The orchestrator read the code and broke it on purpose to see whether a test noticed. It changed something in every order that a worker built from 014 to 020, after the gate had passed, among them real bugs: `nine<br>engineers` was read as one word, and "no more than five" as six or more.
 6. **Reviews by other vendors' models.** Models from Google and OpenAI reviewed most of the orders up to 013. The orchestrator tried to reproduce each finding before anything was changed, and [`docs/reviews/`](docs/reviews) holds the reviews and what came of them.
 
 Each order's file ends with its result, including what went wrong. These are the workers' logged attempts and tokens:
@@ -143,7 +145,8 @@ Each order's file ends with its result, including what went wrong. These are the
 | [017](docs/tasks/017-check-command.md) | `check` command | 1 | 241,106 |
 | [018](docs/tasks/018-selftest.md) | `selftest` command | 1 | 254,772 |
 | [019](docs/tasks/019-samples-adversarial.md) | Samples and adversarial cases | 0 | - |
-| **Total** | | **21** | **3,079,745** |
+| [020](docs/tasks/020-readiness-scripts.md) | Checks before going public | 1 | 274,873 |
+| **Total** | | **22** | **3,354,618** |
 
 Orders with no attempts were done by the orchestrator. Its own tokens, and those of the reviews, are not in the table.
 
