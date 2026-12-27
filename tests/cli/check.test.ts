@@ -1,3 +1,4 @@
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -709,6 +710,12 @@ describe("--json never overwrites what the run reads", () => {
     expect(r.stdout).toBe('ERROR claims-lint: --json would overwrite "bad.yaml"\n');
     expect(readFileSync(join(dir, "bad.yaml"), "utf8")).toBe("not: [valid\n");
   });
+  it("an input file that does not exist is not created by --json under another spelling", () => {
+    const dir = workDir();
+    const r = claims(["check", "gone.txt", "--rules", "rules.yaml", "--json", "./gone.txt"], { dir });
+    expect([r.code, r.stdout]).toEqual([3, 'ERROR claims-lint: --json would overwrite "./gone.txt"\n']);
+    expect(readdirSync(dir)).toEqual(["rules.yaml"]);
+  });
 
   it("writes to another path, and a standard input run may name any path", () => {
     const dir = workDir();
@@ -719,6 +726,17 @@ describe("--json never overwrites what the run reads", () => {
 });
 
 describe("closed stdout", () => {
+  it("a reader that closes the pipe early changes neither the exit code nor stderr", async () => {
+    const dir = workDir();
+    write(dir, "many.txt", "world-class ".repeat(20_000));
+    const p = spawn("node", [join(ROOT, "dist/cli.js"), "check", "many.txt", "--rules", "rules.yaml"], { cwd: dir });
+    let err = "";
+    p.stderr.on("data", (d: Buffer) => (err += d.toString()));
+    p.stdout.once("data", () => p.stdout.destroy());
+    const code = await new Promise((done) => p.on("close", done));
+    expect([code, err]).toEqual([1, ""]);
+  }, 30_000);
+
   it("`check ... | head -1` ends quickly, with no stack trace and the first line only", () => {
     const dir = workDir();
     write(dir, "many.txt", "single-handedly ".repeat(5000) + "\n");
@@ -728,7 +746,6 @@ describe("closed stdout", () => {
     );
     expect(r.lines.length).toBeGreaterThan(1000);
     // A shell pipeline: the reader exits after one line.
-    const { spawnSync } = require_child();
     const p = spawnSync(
       "sh",
       ["-c", `node "${join(ROOT, "dist/cli.js")}" check many.txt --rules rules.yaml 2>err.txt | head -1`],
@@ -739,11 +756,6 @@ describe("closed stdout", () => {
     expect(readFileSync(join(dir, "err.txt"), "utf8")).toBe("");
   });
 });
-
-function require_child(): typeof import("node:child_process") {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return process.getBuiltinModule("node:child_process");
-}
 
 describe("worst cases", () => {
   it("20,000 findings on one line take under 10 seconds, and every one is printed", () => {
