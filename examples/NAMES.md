@@ -8,4 +8,6 @@ Every proper noun in this repository's examples and tests is invented. No real p
 - Wrenfield Labs (a company)
 - AQ-1 and AQ-2 (products)
 
-Any name added to an example or a test must be added to this list first.
+A web search on 2026-12-26 found no exact match for any of the company and product names.
+
+Any name added to an example or a test must be added to this list, and searched, first.
