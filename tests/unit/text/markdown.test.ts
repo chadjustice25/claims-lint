@@ -173,18 +173,47 @@ describe("T-MD-03: entities", () => {
 
 describe("T-MD-04: HTML tags and comments", () => {
   it("removes inline tags and keeps the text between them", () => {
-    const src = 'Say <b>bold</b>, <a href="x>y">link</a><br/> and <span\n class="q">more</span>.';
+    const src = 'Say <b>bold</b>, <a href="x>y">link</a><br/>and <span\n class="q">mo</span>re.';
     const m = flat(src);
     expect(m.text).toBe("Say bold, link and more.");
-    expect(diffs(src, m)).toEqual([]);
+    expect(diffs(src, m)).toEqual([[" ", "<br/>"]]);
+  });
+
+  it("reads <br> as a space, so it neither joins two words nor ends a paragraph", () => {
+    expect(flat("nine<br>engineers").text).toBe("nine engineers");
+    expect(flat("nine<BR />\nengineers").text).toBe("nine \nengineers");
+    expect(flat("| a |\n|---|\n| nine<br>engineers |").text).toBe("a\n\nnine engineers");
+  });
+
+  it("starts a new block at an HTML block, whatever its first tag", () => {
+    expect(flat("one\n\n<my-tag>\ntwo\n</my-tag>").text).toBe("one\n\n\ntwo\n");
+  });
+
+  it("maps a definition's URL to the URL, not to a label that looks like it", () => {
+    const src = '[my http]: http://e.com "http"';
+    const m = flat(src);
+    expect(m.text).toBe("http://e.com http");
+    expect(m.at[0]).toBe(11);
+    expect(m.at[13]).toBe(src.lastIndexOf("http"));
+  });
+
+  it("starts a new block at a block tag, in either case, and at no other tag", () => {
+    expect(flat("<p>world-class</p><P>team</P>").text).toBe("world-class\n\nteam");
+    expect(flat("<ul><li>Fluent</li><li>Spanish</li></ul>").text).toBe("Fluent\n\nSpanish");
+    expect(flat("<table><tr><td>12</td><td>engineers</td></tr></table>").text).toBe("12\n\nengineers");
+    expect(flat("<div><b>single</b>-<i>hand</i>edly <preview>x</preview></div>").text).toBe("single-handedly x");
   });
 
   it("removes a block's tags and a comment whole, even across lines, keeping the text", () => {
     const src = "<div>\n<p>Hello &amp; <i>world</i></p>\n</div>\n\n<!--\nhidden claim\n-->\n\nAfter <!-- inline\nhidden --> text";
     const m = flat(src);
-    expect(m.text).toBe("\nHello & world\n\n\nAfter  text");
+    expect(m.text).toBe("\n\n\nHello & world\n\n\n\n\nAfter  text");
     expect(diffs(src, m)).toEqual([
+      ["\n", B],
+      ["\n", B],
       ["&", "&amp;"],
+      ["\n", B],
+      ["\n", B],
       ["\n", B],
       ["\n", B],
     ]);

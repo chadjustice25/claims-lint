@@ -186,6 +186,20 @@ describe("T-SCOPE-06: original line numbers", () => {
   });
 });
 
+describe("T-SCOPE-05: a marker comment split over lines", () => {
+  const d = 'unknown marker; expected "claims-lint: begin" or "claims-lint: end"';
+
+  it("is an error at the line that opens it, not an ordinary comment", () => {
+    expect(scope("a\n<!--\nclaims-lint: begin\n-->\nx")).toEqual(nsz11(2, d));
+    expect(scope([BEGIN, "x", END, "<!-- ", "", "  Claims-Lint: begin", "-->"].join("\n"))).toEqual(nsz11(4, d));
+  });
+
+  it("does not touch a comment that starts with something else", () => {
+    const s = "<!--\nsee claims-lint: begin\n-->\nx";
+    expect(scope(s)).toEqual({ ok: true, used: "whole", regions: [reg(s, s, 1, 4)] });
+  });
+});
+
 describe("T-SCOPE-07: a marker inside a fenced code block", () => {
   const d = "marker inside a code block";
 
@@ -216,6 +230,34 @@ describe("T-SCOPE-07: a marker inside a fenced code block", () => {
     expect(scope(s)).toEqual({ ok: true, used: "markers", regions: [reg(s, "x", 5, 5)] });
     const t = ["```", BEGIN, "x", END, "```"].join("\n");
     expect(scope(t, { format: "txt" })).toEqual({ ok: true, used: "markers", regions: [reg(t, "x", 3, 3)] });
+  });
+
+  it("goes by where Markdown ends the fence, not by the next line of backticks", () => {
+    // neither an indented fence nor one behind a quote mark closes the block
+    expect(scope(["```", "    ```", BEGIN, "```", "x"].join("\n"))).toEqual(nsz11(3, d));
+    expect(scope(["```", "> ```", BEGIN, "```", "x"].join("\n"))).toEqual(nsz11(3, d));
+    // the end of a list item closes its fence, and four spaces after a blank line open none
+    const list = ["- a", "  ```", "  code", "", BEGIN, "x", END].join("\n");
+    expect(scope(list)).toEqual({ ok: true, used: "markers", regions: [reg(list, "x", 6, 6)] });
+    const indented = ["a", "", "    ```", "", BEGIN, "x", END].join("\n");
+    expect(scope(indented)).toEqual({ ok: true, used: "markers", regions: [reg(indented, "x", 6, 6)] });
+  });
+
+  it("is a marker when it is only indented: leading whitespace is allowed (2.2)", () => {
+    const s = ["a", "", `    ${BEGIN}`, "x", `    ${END}`].join("\n");
+    expect(scope(s)).toEqual({ ok: true, used: "markers", regions: [reg(s, "x", 4, 4)] });
+  });
+
+  it("counts lines from the top of a file with front matter, which opens no fence", () => {
+    const fm = ["---", "a: |", "  ```", "---"];
+    expect(scope([...fm, "```", BEGIN, "```"].join("\n"))).toEqual(nsz11(6, d));
+    const ok = [...fm, BEGIN, "x", END].join("\n");
+    expect(scope(ok)).toEqual({
+      ok: true,
+      used: "markers",
+      regions: [{ start: ok.lastIndexOf("x"), end: ok.lastIndexOf("x") + 1, firstLine: 6, lastLine: 6 }],
+      frontMatter: { firstLine: 1, lastLine: 4 },
+    });
   });
 
   it("a backtick line with a backtick after the fence is inline code, not a fence", () => {

@@ -43,6 +43,20 @@ function parse(text: string): MNode {
   }) as unknown as MNode;
 }
 
+/** The 1-based first and last line of every fenced code block, fences included. */
+export function fencedBlocks(text: string): { first: number; last: number }[] {
+  const out: { first: number; last: number }[] = [];
+  const stack: MNode[] = [parse(text)];
+  for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
+    for (const k of n.children ?? []) stack.push(k);
+    const c = text[n.position?.start.offset ?? 0];
+    if (n.type === "code" && (c === "`" || c === "~")) {
+      out.push({ first: n.position?.start.line ?? 1, last: n.position?.end.line ?? 1 });
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Entities. The parser decodes them; to know what a source entity decoded to,
 // ask the parser once per distinct entity.
@@ -227,8 +241,18 @@ function rawIndexes(T: string, v: string, from: number, to: number): number[] {
 const TAG =
   /<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t\r\n]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\r\n]*=[ \t\r\n]*(?:[^ \t\r\n"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t\r\n]*\/?>/y;
 
+// Tags that end the text before them. Any other tag joins what stands on either side,
+// so <b>single</b>-handedly is one word.
+const BLOCK_TAGS = new Set([
+  "address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details", "dialog",
+  "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5",
+  "h6", "header", "hr", "legend", "li", "main", "menu", "nav", "ol", "option", "p", "pre", "section",
+  "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "ul",
+]);
+
 /** Text of an HTML node: tags, comments and declarations removed, the text
- *  between them kept, entities decoded. An opener with no closer is text. */
+ *  between them kept, entities decoded. An opener with no closer is text. A
+ *  block tag starts a new block, and <br> is a space. */
 function emitHtml(b: Builder, T: string, node: MNode, from: number, to: number): void {
   const v = node.value ?? "";
   const idx = rawIndexes(T, v, from, to);
@@ -255,7 +279,12 @@ function emitHtml(b: Builder, T: string, node: MNode, from: number, to: number):
       else {
         TAG.lastIndex = j;
         const m = TAG.exec(v);
-        if (m !== null) next = j + m[0].length;
+        if (m !== null) {
+          next = j + m[0].length;
+          const name = (/[A-Za-z][A-Za-z0-9-]*/.exec(m[0]) as RegExpExecArray)[0].toLowerCase();
+          if (name === "br") b.add(" ", idx[j] as number, (idx[next - 1] as number) + 1);
+          else if (BLOCK_TAGS.has(name)) b.block();
+        }
       }
       if (next !== -1) {
         j = next;
