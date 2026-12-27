@@ -57,7 +57,7 @@ describe("P4 where git leaves things out by default", () => {
     for (const priv of [{ DENYLIST: "Zoë\n" }, { DENYLIST: "quux berry\n", PRIVATE_PATTERNS: "zo.\\/notes\n" }]) {
       const r = run(dir, priv);
       expect(r.code).toBe(1);
-      expect(r.last).toMatch(/^FAIL public-readiness: P[46] \d+ matching lines: 0 in 0 tracked files, 0 in file names, [1-9]\d* in history, 0 in ref names/);
+      expect(r.last).toMatch(/^FAIL public-readiness: P[46] \d+ matching lines: 0 in 0 tracked files, 1 in file names, [1-9]\d* in history, 0 in ref names/);
       expect(r.stdout).toMatch(/commit [0-9a-f]{12}: \d+ matching lines/);
     }
   });

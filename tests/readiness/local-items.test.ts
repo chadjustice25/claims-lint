@@ -42,7 +42,11 @@ describe("P5 term overlap with the private rules", () => {
   });
 
   it("is an ERROR, not a pass, when dist/ is missing", () => {
-    const dir = variant((d) => rmSync(join(d, "dist")));
+    const dir = variant((d) => {
+      rmSync(join(d, "dist"));
+      mkdirSync(join(d, "dist"));
+      symlinkSync(join(s.base, "dist", "rules"), join(d, "dist", "rules"));
+    });
     const r = run(dir);
     expect([r.code, r.last]).toEqual([3, "ERROR public-readiness: P5: dist/ is missing; run npm run build first"]);
   });
@@ -59,7 +63,7 @@ describe("P12 build provenance", () => {
   it("is an ERROR for a log line that is not JSON, naming the line and not its text", () => {
     const r = run(s.base, { HARNESS_LOG: `${LOG}this is not json ${WORD}\n` });
     expect(r.code).toBe(3);
-    expect(r.last).toMatch(/^ERROR public-readiness: P12: .*: line 6 is not JSON$/);
+    expect(r.last).toBe("ERROR public-readiness: P12: log 1, line 6 is not JSON");
     expect(r.stdout + r.stderr).not.toContain(WORD);
     expect(r.stdout + r.stderr).not.toContain("this is not json");
   });
@@ -113,6 +117,7 @@ describe("P16 the repository's own prose against the private rules", () => {
       rmSync(join(d, "dist"));
       mkdirSync(join(d, "dist"));
       symlinkSync(join(s.base, "dist", "text"), join(d, "dist", "text"));
+      symlinkSync(join(s.base, "dist", "rules"), join(d, "dist", "rules"));
     });
     const r = run(dir);
     expect([r.code, r.last]).toEqual([3, "ERROR public-readiness: P16: dist/cli.js is missing; run npm run build first"]);

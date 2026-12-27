@@ -44,13 +44,15 @@ describe("P11 zero model calls", () => {
 
 describe("P13 actions pinned", () => {
   const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
-  it("fails for a tag, a 41-character SHA, a local action, and a second file", () => {
+  it("fails for a tag, a 41-character SHA, and a second file, and takes a local action", () => {
     const tag = variant((d) => write(d, ".github/workflows/ci.yml", WORKFLOW.replace(`@${sha}`, "@v4")));
     expect(ready(tag, "--ci").last).toBe("FAIL public-readiness: P13 .github/workflows/ci.yml line 8 has a uses: that is not pinned to a full commit SHA");
     const long = variant((d) => write(d, ".github/workflows/ci.yml", WORKFLOW.replace(`@${sha}`, `@${sha}1`)));
     expect(ready(long, "--ci").last).toMatch(/^FAIL public-readiness: P13 /);
+    // A local action (./...) needs no pin (DESIGN.md 9.6, P13): it is one of the uses: lines, and passes.
     const local = variant((d) => write(d, ".github/workflows/ci.yml", WORKFLOW + "      - uses: ./.github/actions/x\n"));
-    expect(ready(local, "--ci").last).toMatch(/^FAIL public-readiness: P13 /);
+    expect(ready(local, "--ci").last).toBe("PASS public-readiness: 8 items");
+    expect(ready(local, "--ci").stdout).toContain("ok P13 every action is pinned (3 uses: lines)");
     const other = variant((d) => write(d, ".github/workflows/other.yaml", WORKFLOW.replace(`@${sha}`, "@main")));
     expect(ready(other, "--ci").last).toBe("FAIL public-readiness: P13 .github/workflows/other.yaml line 8 has a uses: that is not pinned to a full commit SHA");
   });

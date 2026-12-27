@@ -160,6 +160,11 @@ export function ready(
 export const ID_NSZ = "T-NSZ-";
 export const ID_NET = "T-NET-";
 
+/** A test file that declares the tests P1 looks for (L6 and L7), with their IDs built from parts. */
+export function testFile(nsz = `${ID_NSZ}04, 05, 06, 07`, net = `${ID_NET}01`): string {
+  return `import { it } from "vitest";\nit(${JSON.stringify(`${nsz}: x`)}, () => {});\nit(${JSON.stringify(`${net}: y`)}, () => {});\n`;
+}
+
 export const README = `# fixture
 
 ## What this does not do
@@ -191,7 +196,23 @@ export const LICENSE = `MIT License
 
 Copyright (c) 2026 Chad Justice
 
-Permission is hereby granted, free of charge, to any person obtaining a copy.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 `;
 
 export const WORKFLOW = `name: ci
@@ -257,7 +278,7 @@ export function makeRepo(dir: string): void {
   write(dir, "LICENSE", LICENSE);
   write(dir, ".gitignore", "node_modules\ndist\n");
   write(dir, "src/main.ts", "export const x = 1;\n");
-  write(dir, "tests/unit.test.ts", `// ${ID_NSZ}04, 05, 06, 07\n// ${ID_NET}01\n`);
+  write(dir, "tests/unit.test.ts", testFile());
   write(dir, ".github/workflows/ci.yml", WORKFLOW);
   write(dir, "docs/DESIGN.md", "# design\n\nPlain text.\n");
   write(dir, "docs/tasks/001-first.md", taskFile("merged"));

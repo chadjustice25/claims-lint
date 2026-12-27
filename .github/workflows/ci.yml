@@ -46,7 +46,9 @@ jobs:
       - run: scripts/expect.sh tests/golden/bad-resume.expected -- npx --no-install claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml
       - run: scripts/expect.sh tests/golden/product-page.expected -- npx --no-install claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
       - run: node scripts/check-deps.js
-      - run: gitleaks git --no-banner --redact .
+      # -m: a merge is shown against each of its parents. Without it git shows a merge with no patch,
+      # and a secret that only the merge brings in is never scanned.
+      - run: gitleaks git --no-banner --redact --log-opts="--all -m" .
       # Not on a pull request: GitHub checks out a merge commit there that it makes itself,
       # with its own identity as the committer, so P7 would always fail.
       - run: scripts/public-readiness.sh --ci

@@ -21,8 +21,15 @@
 # Privacy: a private pattern, the line it matched and the text of a private file
 # are never printed, in an error message either. Private patterns are given to
 # grep and git only as a file, never on a command line, and the stderr of every
-# tool that reads them is discarded. A file name or a commit that matches is
-# counted, not named.
+# tool that reads them is discarded; so is all the output of git and gitleaks.
+# A file name is printed only when neither private list matches it, tested as
+# raw bytes: a name that a list matches is counted, not named, and when a list
+# is set but cannot be used no name is printed. A private input is named by its
+# variable, and a log by its number, never by its path.
+#
+# What it searches: the tracked files as they are on disk and as they are
+# staged (an untracked or ignored file is not), every commit on every ref with
+# merges shown against each parent, and every file name the history has held.
 #
 # Runs in bash 3.2, from any directory. The repository is the one this script
 # is in. Nothing here changes a repository, a config or a visibility.
@@ -70,6 +77,21 @@ top=$(git rev-parse --show-toplevel 2>/dev/null) || error "this folder is not in
 top=$(cd "$top" 2>/dev/null && pwd -P) || error "cannot find the top of the git repository"
 [ "$top" = "$root" ] || error "the scripts folder is not at the top of a git repository"
 
+utf8_locale() {
+  local c
+  for c in C.UTF-8 en_US.UTF-8 en_US.utf8 C.utf8; do
+    if [ "$(LC_ALL=$c locale charmap 2>/dev/null)" = "UTF-8" ]; then
+      printf '%s' "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The locale in which a name is tested without regard to case (empty when
+# there is none: then no name can be tested, and none is printed).
+utf8=$(utf8_locale) || utf8=""
+
 done_count=0
 passed() {
   printf 'ok %s\n' "$1"
@@ -110,81 +132,232 @@ count_in() {
   case "$count" in '' | *[!0-9]*) error "$id_g: grep gave no count" ;; esac
 }
 
-# Does the text in $tmp/name match the private list? Sets $matched to 1 or 0.
-name_matches() {
-  local rc
-  if [ "$mode_g" = fixed ]; then
-    grep -a -q -i -w -F -f "$list_g" -- "$tmp/name" >/dev/null 2>&1
-  else
-    grep -a -q -E -f "$list_g" -- "$tmp/name" >/dev/null 2>&1
-  fi
-  rc=$?
-  case "$rc" in
-    0) matched=1 ;;
-    1) matched=0 ;;
-    *) error "$id_g: grep could not search (exit $rc)" ;;
-  esac
-}
-
-utf8_locale() {
-  local c
-  for c in C.UTF-8 en_US.UTF-8 en_US.utf8 C.utf8; do
-    if [ "$(LC_ALL=$c locale charmap 2>/dev/null)" = "UTF-8" ]; then
-      printf '%s' "$c"
-      return 0
-    fi
-  done
-  return 1
-}
-
 # git writes a name that is not plain ASCII as escape codes unless
 # core.quotePath is false, and a private word in such a name would be missed.
 git_plain() { git -c core.quotePath=false "$@"; }
 
+# What is wrong with a private list, or nothing: sets $list_problem to a text
+# that starts with a verb ("is empty", "has a blank line (line 2)") and is empty
+# when the list can be used. $1 = variable name, $2 = fixed|regex. Prints
+# nothing and never says what the list holds.
+list_check() {
+  local var=$1 kind=$2 path line n=0 rc size clean bom
+  list_problem=""
+  path=${!var}
+  [ -n "$path" ] || { list_problem="is not set"; return 1; }
+  [ -f "$path" ] && [ -r "$path" ] || { list_problem="does not name a readable file"; return 1; }
+  size=$(wc -c <"$path" 2>/dev/null) || { list_problem="cannot be read"; return 1; }
+  size=$((size + 0))
+  [ "$size" -gt 0 ] || { list_problem="is empty"; return 1; }
+  clean=$(tr -d '\000' <"$path" 2>/dev/null | wc -c) || { list_problem="cannot be read"; return 1; }
+  [ "$((clean + 0))" -eq "$size" ] || { list_problem="holds a NUL byte"; return 1; }
+  # A byte order mark is part of the first word to grep, and silently stops it matching.
+  bom=$(printf '\357\273\277')
+  grep -a -q -F "$bom" "$path" >/dev/null 2>&1
+  rc=$?
+  case "$rc" in
+    0) list_problem="holds a byte order mark; save it as UTF-8 without one"; return 1 ;;
+    1) ;;
+    *) list_problem="cannot be read"; return 1 ;;
+  esac
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case "$line" in *$'\r'*) list_problem="has a carriage return (line $n); save it with plain line ends"; return 1 ;; esac
+    case "$line" in *[![:space:]]*) ;; *) list_problem="has a blank line (line $n)"; return 1 ;; esac
+  done <"$path"
+  [ "$n" -gt 0 ] || { list_problem="holds no usable line"; return 1; }
+  if [ "$kind" = regex ]; then
+    grep -E -f "$path" </dev/null >/dev/null 2>&1
+    rc=$?
+    [ "$rc" -eq 1 ] || { list_problem="has a pattern that grep -E rejects"; return 1; }
+    printf '\n' | grep -E -q -f "$path" >/dev/null 2>&1
+    rc=$?
+    case "$rc" in
+      1) ;;
+      0) list_problem="has a pattern that matches the empty string, so it would match every line"; return 1 ;;
+      *) list_problem="has a pattern that grep -E rejects"; return 1 ;;
+    esac
+  fi
+  return 0
+}
+
+# A private input that is a list of lines. $1 = variable name, $2 = fixed|regex.
+check_list() {
+  list_check "$1" "$2" || error "$1 $list_problem"
+}
+
+# May this text be printed? Not when a private list matches it, and not when a
+# list is set but cannot be used (then nothing can be tested). The text is
+# given as raw bytes in $tmp/name, so that a name with a tab, a quote, a line
+# break or an accent is tested as it is and not as git or the terminal writes
+# it. A list that is not set at all (`--ci` without private inputs) holds
+# nothing to protect. Sets $name_ok to 1 or 0.
+name_ok=0
+lv_DENYLIST=""
+lv_PRIVATE_PATTERNS=""
+text_ok() {
+  local var kind loc rc
+  name_ok=0
+  for var in DENYLIST PRIVATE_PATTERNS; do
+    [ -n "${!var-}" ] || continue
+    case "$var" in DENYLIST) kind=fixed ;; *) kind=regex ;; esac
+    if [ -z "$(eval "printf %s \"\$lv_$var\"")" ]; then
+      if list_check "$var" "$kind"; then eval "lv_$var=ok"; else eval "lv_$var=bad"; fi
+    fi
+    [ "$(eval "printf %s \"\$lv_$var\"")" = ok ] || return 0
+    [ -n "$utf8" ] || return 0
+    if [ "$kind" = fixed ]; then
+      LC_ALL=$utf8 grep -a -q -i -w -F -f "${!var}" -- "$tmp/name" >/dev/null 2>&1
+    else
+      LC_ALL=$utf8 grep -a -q -E -f "${!var}" -- "$tmp/name" >/dev/null 2>&1
+    fi
+    rc=$?
+    [ "$rc" -eq 1 ] || return 0
+  done
+  name_ok=1
+}
+
+# A name for printing: control characters become "?". Sets $shown_name, or
+# leaves it empty when the name must not be printed (see text_ok).
+shown_name=""
+show_name() {
+  local raw=$1 plain
+  shown_name=""
+  printf '%s' "$raw" >"$tmp/name"
+  text_ok
+  [ "$name_ok" -eq 1 ] || return 0
+  plain=$(printf '%s' "$raw" | LC_ALL=C tr '\001-\037\177' '?'; printf x)
+  plain=${plain%x}
+  printf '%s' "$plain" >"$tmp/name"
+  text_ok
+  [ "$name_ok" -eq 1 ] || return 0
+  shown_name=$plain
+}
+
+# $1 = a line of text from a script of this repository that may hold a file name.
+safe_text() {
+  show_name "$1"
+  if [ -n "$shown_name" ]; then
+    printf '%s' "$shown_name"
+  else
+    printf '(withheld: it names a file that a private list matches)'
+  fi
+}
+
+# The tracked files as they are on disk and as they are staged, written under
+# $1 and $2. A tracked file that is not on disk any more is left out; one that
+# is there and cannot be read is an ERROR. $3 = item ID.
+snapshot_tracked() {
+  local f dest
+  rm -rf "$1" "$2"
+  mkdir -p "$1" "$2" || error "$3: cannot make a temporary folder"
+  git ls-files -z >"$tmp/names0" 2>/dev/null || error "$3: git ls-files failed"
+  [ -s "$tmp/names0" ] || error "$3: the repository tracks no file, so there is nothing to search"
+  while IFS= read -r -d '' f; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    [ -d "$f" ] && [ ! -L "$f" ] && continue
+    dest="$1/$f"
+    mkdir -p -- "$(dirname -- "$dest")" || error "$3: cannot make a temporary folder"
+    cp -P -- "$f" "$dest" >/dev/null 2>&1 || error "$3: a tracked file cannot be read, so it was not searched"
+  done <"$tmp/names0"
+  git checkout-index -a -f -q --prefix="$2/" >/dev/null 2>&1 || error "$3: git could not write out the staged files"
+}
+
+# Every tracked file that is on disk can be opened. $1 = item ID. Reads $tmp/names0.
+tracked_readable() {
+  local f
+  while IFS= read -r -d '' f; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    [ -d "$f" ] && continue
+    [ -L "$f" ] && continue
+    head -c 1 -- "$f" >/dev/null 2>&1 || error "$1: a tracked file cannot be read, so it was not searched"
+  done <"$tmp/names0"
+}
+
 # P4 and P6: $1 = item ID, $2 = list file, $3 = fixed|regex.
-# Searches the tracked files, their names, every commit reachable from any ref
-# (patch and message) and the ref names and tag messages. Prints counts.
+# Searches the tracked files (as on disk, and as staged when that differs),
+# their names, every file name the history has held, every commit reachable
+# from any ref (patch and message) and the ref names and tag messages. Prints
+# counts. A file name is printed only when no private list matches it.
 scan_private() {
   id_g=$1
   list_g=$2
   mode_g=$3
   local loc rc line f n total tree_lines tree_files named_files name_hits hist_lines ref_lines
+  local staged_lines staged_files s_lines
   need_full "$id_g"
   loc=$(utf8_locale) || error "$id_g: no UTF-8 locale is installed, so a search without regard to case cannot be trusted"
   export LC_ALL="$loc"
 
-  # The tracked files.
+  # The tracked files, as they are on disk. A file that git cannot read makes
+  # git write to stderr and still exit 0 or 1: that is an ERROR, not "no match".
   git ls-files -z >"$tmp/names0" 2>/dev/null || error "$id_g: git ls-files failed"
   [ -s "$tmp/names0" ] || error "$id_g: the repository tracks no file, so there is nothing to search"
   if [ "$mode_g" = fixed ]; then
-    git_plain grep -a -c -i -w -F -f "$list_g" >"$tmp/tree" 2>/dev/null
+    git_plain grep -a -c -z -i -w -F -f "$list_g" >"$tmp/tree" 2>"$tmp/gerr"
   else
-    git_plain grep -a -c -E -f "$list_g" >"$tmp/tree" 2>/dev/null
+    git_plain grep -a -c -z -E -f "$list_g" >"$tmp/tree" 2>"$tmp/gerr"
   fi
   rc=$?
   case "$rc" in 0 | 1) ;; *) error "$id_g: git grep could not search the tracked files (exit $rc)" ;; esac
+  # Only git's own "error:" and "fatal:" lines count: a wrapper may write other noise.
+  if grep -a -q -E '^(error|fatal): ' "$tmp/gerr" >/dev/null 2>&1; then
+    error "$id_g: git could not read a tracked file, so it was not searched"
+  fi
+  tracked_readable "$id_g"
   tree_lines=0
   tree_files=0
   named_files=0
   : >"$tmp/shown"
-  while IFS= read -r line || [ -n "$line" ]; do
-    [ -n "$line" ] || continue
-    f=${line%:*}
-    n=${line##*:}
+  while IFS= read -r -d '' f && IFS= read -r n; do
     case "$n" in '' | *[!0-9]*) error "$id_g: git grep gave a line that cannot be read" ;; esac
     tree_lines=$((tree_lines + n))
     tree_files=$((tree_files + 1))
-    printf '%s\n' "$f" >"$tmp/name"
-    name_matches
-    if [ "$matched" -eq 1 ]; then
+    show_name "$f"
+    if [ -z "$shown_name" ]; then
       named_files=$((named_files + 1))
     elif [ "$tree_files" -le 10 ]; then
-      printf '%s (%s lines)\n' "$f" "$n" >>"$tmp/shown"
+      printf 'tracked file: %s (%s lines)\n' "$shown_name" "$n" >>"$tmp/shown"
     fi
   done <"$tmp/tree"
 
-  # The names of the tracked files.
-  tr '\0' '\n' <"$tmp/names0" >"$tmp/names"
+  # The staged contents of the files whose working copy differs from them: a
+  # file that is the same in both is already searched above.
+  staged_lines=0
+  staged_files=0
+  : >"$tmp/staged"
+  git diff --name-only -z --no-renames >"$tmp/changed" 2>/dev/null || error "$id_g: git diff failed"
+  while IFS= read -r -d '' f; do
+    sha=$(git rev-parse --verify -q ":0:$f" 2>/dev/null)
+    [ -n "$sha" ] || error "$id_g: a tracked file has no staged version (is a merge unfinished?), so it was not searched"
+    [ "$(git cat-file -t "$sha" 2>/dev/null)" = blob ] || continue
+    git cat-file blob "$sha" >"$tmp/one" 2>/dev/null || error "$id_g: git could not read a staged file"
+    count_in "$tmp/one"
+    if [ "$count" -gt 0 ]; then
+      printf '%s\0%s\n' "$f" "$count" >>"$tmp/staged"
+      staged_lines=$((staged_lines + count))
+      staged_files=$((staged_files + 1))
+    fi
+  done <"$tmp/changed"
+  : >"$tmp/shown2"
+  s_lines=0
+  while IFS= read -r -d '' f && IFS= read -r n; do
+    s_lines=$((s_lines + 1))
+    show_name "$f"
+    if [ -z "$shown_name" ]; then
+      named_files=$((named_files + 1))
+    elif [ "$s_lines" -le 10 ]; then
+      printf 'staged file: %s (%s lines)\n' "$shown_name" "$n" >>"$tmp/shown2"
+    fi
+  done <"$tmp/staged"
+
+  # The names of the tracked files and every name the history has held, each
+  # one tested on its own: no prefix such as "+++ b/" before it, nothing after.
+  git_plain log --all -m --root --no-renames --name-only -z --format= >"$tmp/histnames" 2>/dev/null
+  rc=$?
+  [ "$rc" -eq 0 ] || error "$id_g: git log failed (exit $rc)"
+  cat "$tmp/names0" "$tmp/histnames" | sort -z -u >"$tmp/allnames0" 2>/dev/null || error "$id_g: sort failed"
+  tr '\0' '\n' <"$tmp/allnames0" >"$tmp/names"
   count_in "$tmp/names"
   name_hits=$count
 
@@ -204,11 +377,10 @@ scan_private() {
   count_in "$tmp/refs"
   ref_lines=$count
 
-  total=$((tree_lines + name_hits + hist_lines + ref_lines))
+  total=$((tree_lines + staged_lines + name_hits + hist_lines + ref_lines))
   if [ "$total" -gt 0 ]; then
-    if [ -s "$tmp/shown" ]; then
-      while IFS= read -r line; do detail "tracked file: $line"; done <"$tmp/shown"
-    fi
+    while IFS= read -r line; do detail "$line"; done <"$tmp/shown"
+    while IFS= read -r line; do detail "$line"; done <"$tmp/shown2"
     if [ "$named_files" -gt 0 ]; then detail "$named_files tracked files have a matching name and are not named here"; fi
     if [ "$hist_lines" -gt 0 ]; then
       local shown=0 commits=0
@@ -230,40 +402,11 @@ scan_private() {
       if [ "$commits" -gt "$shown" ]; then detail "and $((commits - shown)) more commits"; fi
     fi
     export LC_ALL=C
-    fail "$id_g $total matching lines: $tree_lines in $tree_files tracked files, $name_hits in file names, $hist_lines in history, $ref_lines in ref names or tag messages"
+    local extra=""
+    if [ "$staged_lines" -gt 0 ]; then extra=", $staged_lines in $staged_files staged files that differ from the working copy"; fi
+    fail "$id_g $total matching lines: $tree_lines in $tree_files tracked files, $name_hits in file names, $hist_lines in history, $ref_lines in ref names or tag messages$extra"
   fi
   export LC_ALL=C
-}
-
-# A private input that is a list of lines. $1 = variable name, $2 = fixed|regex.
-check_list() {
-  local var=$1 kind=$2 path line n=0 rc size clean
-  path=${!var}
-  [ -n "$path" ] || error "$var is not set"
-  [ -f "$path" ] && [ -r "$path" ] || error "$var does not name a readable file"
-  size=$(wc -c <"$path" 2>/dev/null) || error "$var cannot be read"
-  size=$((size + 0))
-  [ "$size" -gt 0 ] || error "$var is empty"
-  clean=$(tr -d '\000' <"$path" 2>/dev/null | wc -c) || error "$var cannot be read"
-  [ "$((clean + 0))" -eq "$size" ] || error "$var holds a NUL byte"
-  while IFS= read -r line || [ -n "$line" ]; do
-    n=$((n + 1))
-    case "$line" in *$'\r'*) error "$var has a carriage return (line $n); save it with plain line ends" ;; esac
-    case "$line" in *[![:space:]]*) ;; *) error "$var has a blank line (line $n)" ;; esac
-  done <"$path"
-  [ "$n" -gt 0 ] || error "$var holds no usable line"
-  if [ "$kind" = regex ]; then
-    grep -E -f "$path" </dev/null >/dev/null 2>&1
-    rc=$?
-    [ "$rc" -eq 1 ] || error "$var has a pattern that grep -E rejects"
-    printf '\n' | grep -E -q -f "$path" >/dev/null 2>&1
-    rc=$?
-    case "$rc" in
-      1) ;;
-      0) error "$var has a pattern that matches the empty string, so it would match every line" ;;
-      *) error "$var has a pattern that grep -E rejects" ;;
-    esac
-  fi
 }
 
 # A private input that is a file with some content. $1 = variable name.
@@ -322,92 +465,287 @@ run_node() {
   esac
 }
 
+# Runs inline node code (text in $1, run from the repository root so that it
+# finds node_modules) and keeps what it printed in $tmp/inline.out; its first
+# line is `OK`, `FAIL <text>` or `ERROR <text>`. Sets $inline_kind and $inline_text.
+run_inline() {
+  node --input-type=module -e "$1" >"$tmp/inline.out" 2>/dev/null
+  local rc=$? first
+  first=$(head -n 1 "$tmp/inline.out")
+  inline_kind=${first%% *}
+  inline_text=${first#* }
+  case "$rc:$inline_kind" in
+    0:OK | 0:FAIL | 0:ERROR) ;;
+    *)
+      inline_kind=ERROR
+      inline_text="the check ended with exit code $rc and no result"
+      ;;
+  esac
+}
+
 # --- the items -----------------------------------------------------------------
 
-p1() {
-  local line in_section=0 headings=0 bullets=0 n rest i limits want c1 c2 c3 c4 c5 c6 c7 c8 c9 cx rc
-  [ -f README.md ] && [ -r README.md ] || error "P1: cannot read README.md"
-  c1=0 c2=0 c3=0 c4=0 c5=0 c6=0 c7=0 c8=0 c9=0 cx=0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    if [ "$line" = "## What this does not do" ]; then
-      headings=$((headings + 1))
-      in_section=1
-      continue
-    fi
-    case "$line" in '## '*) in_section=0 ;; esac
-    [ "$in_section" -eq 1 ] || continue
-    case "$line" in
-      '- **L'*)
-        bullets=$((bullets + 1))
-        rest=${line#'- **L'}
-        n=${rest%%.\*\**}
-        case "$n" in
-          1) c1=$((c1 + 1)) ;; 2) c2=$((c2 + 1)) ;; 3) c3=$((c3 + 1)) ;;
-          4) c4=$((c4 + 1)) ;; 5) c5=$((c5 + 1)) ;; 6) c6=$((c6 + 1)) ;;
-          7) c7=$((c7 + 1)) ;; 8) c8=$((c8 + 1)) ;; 9) c9=$((c9 + 1)) ;;
-          *) cx=$((cx + 1)) ;;
-        esac
-        ;;
-    esac
-  done <README.md
-  [ "$headings" -eq 1 ] || fail "P1 README.md has $headings lines \"## What this does not do\", not 1"
-  for i in 1 2 3 4 5 6 7 8 9; do
-    eval "n=\$c$i"
-    [ "$n" -eq 1 ] || fail "P1 README.md has $n bullets for L$i in that section, not 1"
-  done
-  [ "$cx" -eq 0 ] || fail "P1 README.md has $cx bullets in that section that are not L1 to L9"
+# P1 reads the README as Markdown (what a reader sees: a comment or a code
+# block shows nothing), the example rules with the tool's own loader (only
+# rules that `selftest` runs count), and the tests as TypeScript (a test ID
+# counts when it is in the title of an `it`, `test` or `describe`, not in a
+# comment or a string). Output: OK, FAIL <text> or ERROR <text>.
+IFS= read -r -d '' P1_CODE <<'EOF'
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { fromMarkdown } from "mdast-util-from-markdown";
 
-  [ -f examples/jane-doe/rules.yaml ] && [ -f examples/wrenfield-aq/rules.yaml ] || error "P1: the example rules files are missing"
-  node --input-type=module -e '
-import { readFileSync } from "node:fs";
-import { parseDocument } from "yaml";
-const seen = new Set();
-for (const f of process.argv.slice(1)) {
-  const doc = parseDocument(readFileSync(f, "utf8"));
-  if (doc.errors.length > 0) process.exit(2);
-  const d = doc.toJS();
-  if (!d || !Array.isArray(d.rules)) process.exit(2);
-  for (const r of d.rules) {
-    const list = r && Array.isArray(r.known_limits) ? r.known_limits : [];
-    for (const k of list) if (k && typeof k.limit === "string") seen.add(k.limit);
+const out = (kind, text) => {
+  process.stdout.write(text === undefined ? `${kind}\n` : `${kind} ${text}\n`);
+  process.exit(0);
+};
+const textOf = (n) => (n.value !== undefined ? n.value : (n.children ?? []).map(textOf).join(""));
+
+let readme;
+try {
+  readme = readFileSync("README.md", "utf8");
+} catch {
+  out("ERROR", "P1: cannot read README.md");
+}
+const tree = fromMarkdown(readme);
+const top = tree.children;
+const HEADING = "What this does not do";
+const at = [];
+top.forEach((n, i) => {
+  if (n.type === "heading" && n.depth === 2 && textOf(n).trim() === HEADING) at.push(i);
+});
+if (at.length !== 1) out("FAIL", `P1 README.md has ${at.length} lines "## ${HEADING}", not 1`);
+let end = top.length;
+for (let i = at[0] + 1; i < top.length; i++) {
+  if (top[i].type === "heading" && top[i].depth <= 2) {
+    end = i;
+    break;
   }
 }
-process.stdout.write([...seen].sort().join("\n") + "\n");
-' examples/jane-doe/rules.yaml examples/wrenfield-aq/rules.yaml >"$tmp/limits" 2>/dev/null
-  rc=$?
-  [ "$rc" -eq 0 ] || error "P1: cannot read the known_limits of the example rules (exit $rc)"
-  for i in 1 2 3 4 5 8 9; do
-    grep -q -x -F "L$i" "$tmp/limits" 2>/dev/null
-    rc=$?
-    case "$rc" in
-      0) ;;
-      1) fail "P1 no known_limits fixture in the example rules names L$i" ;;
-      *) error "P1: grep could not search the known_limits (exit $rc)" ;;
-    esac
-  done
+const counts = new Array(10).fill(0);
+let other = 0;
+for (const n of top.slice(at[0] + 1, end)) {
+  if (n.type !== "list") continue;
+  for (const item of n.children) {
+    const p = item.children[0];
+    const first = p && p.type === "paragraph" ? p.children[0] : undefined;
+    const m = first && first.type === "strong" ? /^L([1-9])\.$/.exec(textOf(first).trim()) : null;
+    if (m) counts[Number(m[1])]++;
+    else other++;
+  }
+}
+for (let i = 1; i <= 9; i++) {
+  if (counts[i] !== 1) out("FAIL", `P1 README.md has ${counts[i]} bullets for L${i} in that section, not 1`);
+}
+if (other !== 0) out("FAIL", `P1 README.md has ${other} bullets in that section that are not L1 to L9`);
 
+// The fixtures of the rules that selftest runs: every rule that is not retired.
+let loadRulesFile;
+try {
+  ({ loadRulesFile } = await import(pathToFileURL(join(process.cwd(), "dist", "rules", "load.js")).href));
+} catch {
+  out("ERROR", "P1: dist/ is missing; run npm run build first");
+}
+const limits = new Set();
+for (const f of ["examples/jane-doe/rules.yaml", "examples/wrenfield-aq/rules.yaml"]) {
+  let loaded;
+  try {
+    loaded = loadRulesFile(f);
+  } catch {
+    loaded = { ok: false };
+  }
+  if (!loaded.ok || !loaded.value || !Array.isArray(loaded.value.rules)) {
+    out("ERROR", "P1: cannot read the known_limits of the example rules (exit 2)");
+  }
+  for (const r of loaded.value.rules) {
+    if (!r || r.status === "retired" || !Array.isArray(r.known_limits)) continue;
+    for (const k of r.known_limits) if (k && typeof k.limit === "string") limits.add(k.limit);
+  }
+}
+for (const i of [1, 2, 3, 4, 5, 8, 9]) {
+  if (!limits.has(`L${i}`)) out("FAIL", `P1 no known_limits fixture in the example rules names L${i}`);
+}
+
+// Test IDs, in the titles of declared tests.
+const files = [];
+const walk = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walk(p);
+    else if (e.isFile() && /\.test\.[cm]?[jt]sx?$/.test(e.name)) files.push(p);
+  }
+};
+try {
+  walk("tests");
+} catch {
+  out("ERROR", "P1: cannot read the tests folder");
+}
+// There is no TypeScript parser to import (the compiler in node_modules has no
+// script API), so this reads the code as tokens: comments, strings, templates
+// and regular expressions are skipped as wholes, and a test declaration is the
+// name `it`, `test` or `describe` (or the same with `.only`) called with a
+// string as its first argument. The ID must be in that string.
+const DECLARE = new Set(["it", "test", "describe"]);
+const MODIFIER = new Set(["only", "concurrent", "sequential"]);
+const BEFORE_REGEX = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await"]);
+function tokens(src) {
+  const out = [];
+  const stack = []; // "template" resumes after a closing brace of ${ }
+  let i = 0;
+  let depth = 0;
+  const prev = () => out[out.length - 1];
+  const readTemplate = () => {
+    // at i, just after a backtick or after the closing brace of a ${ }
+    let text = "";
+    while (i < src.length) {
+      const c = src[i];
+      if (c === "\\") {
+        text += src[i + 1] ?? "";
+        i += 2;
+      } else if (c === "`") {
+        i++;
+        out.push({ t: "string", v: text });
+        return;
+      } else if (c === "$" && src[i + 1] === "{") {
+        i += 2;
+        out.push({ t: "template", v: text });
+        stack.push(depth);
+        depth = 0;
+        return;
+      } else {
+        text += c;
+        i++;
+      }
+    }
+    out.push({ t: "string", v: text });
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) {
+      i++;
+    } else if (c === "/" && src[i + 1] === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end === -1 ? src.length : end + 2;
+    } else if (c === '"' || c === "'") {
+      let text = "";
+      i++;
+      while (i < src.length && src[i] !== c && src[i] !== "\n") {
+        if (src[i] === "\\") {
+          text += src[i + 1] ?? "";
+          i += 2;
+        } else text += src[i++];
+      }
+      i++;
+      out.push({ t: "string", v: text });
+    } else if (c === "`") {
+      i++;
+      readTemplate();
+    } else if (/[A-Za-z_$]/.test(c)) {
+      let j = i;
+      while (j < src.length && /[\w$]/.test(src[j])) j++;
+      out.push({ t: "id", v: src.slice(i, j) });
+      i = j;
+    } else if (/[0-9]/.test(c)) {
+      let j = i;
+      while (j < src.length && /[\w.]/.test(src[j])) j++;
+      out.push({ t: "num", v: src.slice(i, j) });
+      i = j;
+    } else if (c === "/") {
+      const p = prev();
+      const regex = !p || (p.t === "p" && !")]".includes(p.v)) || (p.t === "id" && BEFORE_REGEX.has(p.v));
+      if (regex) {
+        let inClass = false;
+        i++;
+        while (i < src.length && (inClass || src[i] !== "/") && src[i] !== "\n") {
+          if (src[i] === "\\") i++;
+          else if (src[i] === "[") inClass = true;
+          else if (src[i] === "]") inClass = false;
+          i++;
+        }
+        i++;
+        while (i < src.length && /[a-z]/.test(src[i])) i++;
+        out.push({ t: "num", v: "/" });
+      } else {
+        out.push({ t: "p", v: c });
+        i++;
+      }
+    } else {
+      if (c === "{") depth++;
+      if (c === "}") {
+        if (depth === 0 && stack.length > 0) {
+          depth = stack.pop();
+          i++;
+          readTemplate();
+          continue;
+        }
+        depth--;
+      }
+      out.push({ t: "p", v: c });
+      i++;
+    }
+  }
+  return out;
+}
+const titles = [];
+for (const f of files) {
+  let text;
+  try {
+    text = readFileSync(f, "utf8");
+  } catch {
+    out("ERROR", "P1: cannot read a test file");
+  }
+  const tk = tokens(text);
+  for (let n = 0; n < tk.length; n++) {
+    const a = tk[n];
+    if (a.t !== "id" || !DECLARE.has(a.v)) continue;
+    const before = tk[n - 1];
+    if (before && before.t === "p" && before.v === ".") continue;
+    let k = n + 1;
+    if (tk[k] && tk[k].v === "." && tk[k + 1] && MODIFIER.has(tk[k + 1].v)) k += 2;
+    if (!tk[k] || tk[k].t !== "p" || tk[k].v !== "(") continue;
+    const arg = tk[k + 1];
+    if (!arg || (arg.t !== "string" && arg.t !== "template")) continue;
+    let title = arg.v;
+    // A template with ${ } holes: its static parts, up to the closing backtick.
+    if (arg.t === "template") {
+      for (let m = k + 2; m < tk.length && m < k + 400; m++) {
+        if (tk[m].t === "template") title += tk[m].v;
+        else if (tk[m].t === "string") {
+          title += tk[m].v;
+          break;
+        }
+      }
+    }
+    titles.push(title);
+  }
+}
+if (!titles.some((t) => /T-NSZ-([0-9]+, )*07([^0-9]|$)/.test(t))) out("FAIL", "P1 no test file names T-NSZ-07 (the test for L6)");
+if (!titles.some((t) => /T-NET-01([^0-9]|$)/.test(t))) out("FAIL", "P1 no test file names T-NET-01 (the test for L7)");
+out("OK");
+EOF
+
+p1() {
+  [ -f README.md ] && [ -r README.md ] || error "P1: cannot read README.md"
+  [ -f examples/jane-doe/rules.yaml ] && [ -f examples/wrenfield-aq/rules.yaml ] || error "P1: the example rules files are missing"
   [ -d tests ] || error "P1: there is no tests folder"
-  # L6 by T-NSZ-07 (also written in a list, as "T-NSZ-04, 05, 06, 07"), L7 by T-NET-01.
-  grep -r -l -E --include='*.test.*' -e 'T-NSZ-([0-9]+, )*07([^0-9]|$)' tests >"$tmp/found6" 2>/dev/null
-  rc=$?
-  case "$rc" in
-    0) ;;
-    1) fail "P1 no test file names T-NSZ-07 (the test for L6)" ;;
-    *) error "P1: grep could not search the tests (exit $rc)" ;;
-  esac
-  grep -r -l -E --include='*.test.*' -e 'T-NET-01([^0-9]|$)' tests >"$tmp/found7" 2>/dev/null
-  rc=$?
-  case "$rc" in
-    0) ;;
-    1) fail "P1 no test file names T-NET-01 (the test for L7)" ;;
-    *) error "P1: grep could not search the tests (exit $rc)" ;;
+  [ -f dist/rules/load.js ] || error "P1: dist/ is missing; run npm run build first"
+  run_inline "$P1_CODE"
+  case "$inline_kind" in
+    OK) ;;
+    FAIL) fail "$inline_text" ;;
+    *) error "$inline_text" ;;
   esac
   passed "P1 README limits L1 to L9 each have a fixture or a test"
 }
 
+# The MIT text, as three passages. White space is collapsed before comparing,
+# so a line break or a double space does not matter; the copyright line is
+# not compared at all.
 p2() {
-  local rc
+  local rc p flat
   [ -f LICENSE ] && [ -r LICENSE ] || fail "P2 there is no readable LICENSE file"
   [ -s LICENSE ] || fail "P2 LICENSE is empty"
   grep -q -i -E '^[[:space:]]*placeholder' LICENSE 2>/dev/null
@@ -417,32 +755,66 @@ p2() {
     1) ;;
     *) error "P2: grep could not read LICENSE (exit $rc)" ;;
   esac
+  flat=$(tr -s '[:space:]' ' ' <LICENSE 2>/dev/null) || error "P2: cannot read LICENSE"
+  for p in \
+    'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:' \
+    'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.' \
+    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'; do
+    case "$flat" in
+      *"$p"*) ;;
+      *) fail "P2 LICENSE does not hold the MIT licence text (DESIGN.md 9.5)" ;;
+    esac
+  done
   passed "P2 licence chosen"
 }
 
-p3() {
-  local rc n scanned
-  need_full P3
-  command -v gitleaks >/dev/null 2>&1 || error "P3: gitleaks is not installed, so the secret scan could not run"
-  gitleaks git --no-banner --no-color --redact -f json -r "$tmp/gitleaks.json" --log-opts=--all "$root" >"$tmp/gitleaks.log" 2>&1
+# Runs gitleaks and reads its result. $1 = a label for the files of this run,
+# the rest = the gitleaks command line without the report options. Sets
+# $gl_found (the number of findings) and $gl_scanned (what its log says it scanned).
+run_gitleaks() {
+  local label=$1 rc n sfx=""
+  shift
+  [ "$label" = history ] || sfx=" ($label)"
+  gitleaks "$@" --no-banner --no-color --redact -f json -r "$tmp/gl-$label.json" >"$tmp/gl-$label.log" 2>&1
   rc=$?
-  scanned=$(grep -E -o '[0-9]+ commits scanned' "$tmp/gitleaks.log" 2>/dev/null | head -n 1)
-  scanned=${scanned%% *}
+  case "$label" in
+    history) gl_scanned=$(grep -E -o '[0-9]+ commits scanned' "$tmp/gl-$label.log" 2>/dev/null | head -n 1); gl_scanned=${gl_scanned%% *} ;;
+    *) gl_scanned=$(grep -E -o 'scanned ~[0-9]+ bytes' "$tmp/gl-$label.log" 2>/dev/null | head -n 1); gl_scanned=${gl_scanned#scanned ~}; gl_scanned=${gl_scanned%% *} ;;
+  esac
+  gl_found=0
   case "$rc" in
     0)
-      case "$scanned" in '' | *[!0-9]*) error "P3: gitleaks exited 0 without saying how many commits it scanned" ;; esac
-      [ "$scanned" -gt 0 ] || error "P3: gitleaks scanned no commit, so nothing was checked"
-      [ -f "$tmp/gitleaks.json" ] || error "P3: gitleaks wrote no report"
-      n=$(tr -d '[:space:]' <"$tmp/gitleaks.json")
-      [ "$n" = "[]" ] || error "P3: gitleaks exited 0 but its report is not empty"
+      case "$gl_scanned" in '' | *[!0-9]*) error "P3: gitleaks exited 0 without saying how many commits it scanned$sfx" ;; esac
+      [ "$gl_scanned" -gt 0 ] || error "P3: gitleaks scanned no commit, so nothing was checked$sfx"
+      [ -f "$tmp/gl-$label.json" ] || error "P3: gitleaks wrote no report$sfx"
+      n=$(tr -d '[:space:]' <"$tmp/gl-$label.json")
+      [ "$n" = "[]" ] || error "P3: gitleaks exited 0 but its report is not empty$sfx"
       ;;
     1)
-      grep -q '"RuleID"' "$tmp/gitleaks.json" 2>/dev/null || error "P3: gitleaks failed without a finding"
-      n=$(grep -c '"RuleID"' "$tmp/gitleaks.json" 2>/dev/null)
-      fail "P3 gitleaks found $n possible secrets; run: gitleaks git --no-banner --redact ."
+      grep -q '"RuleID"' "$tmp/gl-$label.json" 2>/dev/null || error "P3: gitleaks failed without a finding$sfx"
+      gl_found=$(grep -c '"RuleID"' "$tmp/gl-$label.json" 2>/dev/null)
       ;;
-    *) error "P3: gitleaks exited $rc" ;;
+    *) error "P3: gitleaks exited $rc$sfx" ;;
   esac
+}
+
+p3() {
+  local scanned
+  need_full P3
+  command -v gitleaks >/dev/null 2>&1 || error "P3: gitleaks is not installed, so the secret scan could not run"
+  # The history of every ref. `-m` makes git show a merge against each of its
+  # parents: without it a merge shows no patch, and a secret that only the
+  # merge brings in is never seen.
+  run_gitleaks history git --log-opts="--all -m" "$root"
+  [ "$gl_found" -eq 0 ] || fail "P3 gitleaks found $gl_found possible secrets; run: gitleaks git --no-banner --redact --log-opts=\"--all -m\" ."
+  scanned=$gl_scanned
+  # The tracked files, as they are on disk and as they are staged. An
+  # untracked or ignored file is not scanned.
+  snapshot_tracked "$tmp/disk" "$tmp/staged-tree" P3
+  run_gitleaks disk dir "$tmp/disk"
+  [ "$gl_found" -eq 0 ] || fail "P3 gitleaks found $gl_found possible secrets in the tracked files as they are on disk"
+  run_gitleaks staged dir "$tmp/staged-tree"
+  [ "$gl_found" -eq 0 ] || fail "P3 gitleaks found $gl_found possible secrets in the staged files"
   passed "P3 no secrets in tree or history ($scanned commits scanned)"
 }
 
@@ -522,8 +894,8 @@ p11() {
   run_node scripts/check-deps.js
   case "$run_rc" in
     0) ;;
-    1) fail "P11 ${run_last#FAIL check-deps: }" ;;
-    *) error "P11: ${run_last#ERROR check-deps: }" ;;
+    1) fail "P11 $(safe_text "${run_last#FAIL check-deps: }")" ;;
+    *) error "P11: $(safe_text "${run_last#ERROR check-deps: }")" ;;
   esac
   passed "P11 zero model calls and no network (check-deps)"
 }
@@ -533,46 +905,100 @@ p12() {
   run_node scripts/check-provenance.js "$HARNESS_LOG"
   case "$run_rc" in
     0) ;;
-    1) fail "P12 ${run_last#FAIL provenance: }" ;;
-    *) error "P12: ${run_last#ERROR provenance: }" ;;
+    1) fail "P12 $(safe_text "${run_last#FAIL provenance: }")" ;;
+    *) error "P12: $(safe_text "${run_last#ERROR provenance: }")" ;;
   esac
   passed "P12 the README build table matches the log"
 }
 
+# P13 reads each workflow as YAML and tests every `uses` value (of a job and of
+# a step): it ends in @ and 40 hex digits, or it is a local path (./...).
+# A comment, a name or a string elsewhere cannot satisfy it.
+IFS= read -r -d '' P13_CODE <<'EOF'
+import { readFileSync, readdirSync } from "node:fs";
+import { LineCounter, isAlias, isMap, isScalar, isSeq, parseDocument } from "yaml";
+
+const out = (kind, text) => {
+  process.stdout.write(text === undefined ? `${kind}\n` : `${kind} ${text}\n`);
+  process.exit(0);
+};
+const dir = ".github/workflows";
+let names;
+try {
+  names = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort();
+} catch {
+  names = [];
+}
+if (names.length === 0) out("ERROR", "P13: there is no workflow file in .github/workflows, so nothing was checked");
+let uses = 0;
+for (const f of names) {
+  let text;
+  try {
+    text = readFileSync(`${dir}/${f}`, "utf8");
+  } catch {
+    out("ERROR", `P13: cannot read the workflow file ${dir}/${f}`);
+  }
+  const lines = new LineCounter();
+  const doc = parseDocument(text, { lineCounter: lines });
+  if (doc.errors.length > 0) out("ERROR", `P13: ${dir}/${f} does not parse as YAML`);
+  const res = (n) => (isAlias(n) ? n.resolve(doc) : n);
+  const get = (map, key) => {
+    map = res(map);
+    if (!isMap(map)) return undefined;
+    for (const p of map.items) if (isScalar(p.key) && p.key.value === key) return p.value;
+    return undefined;
+  };
+  const check = (holder) => {
+    const v = get(holder, "uses");
+    if (v === undefined) return;
+    uses++;
+    const line = (res(holder) && lines.linePos((v.range ?? res(holder).range ?? [0])[0]).line) || 1;
+    const value = isScalar(res(v)) ? res(v).value : undefined;
+    if (typeof value !== "string") out("FAIL", `P13 ${dir}/${f} line ${line} has a uses: that is not a string`);
+    if (value.startsWith("./")) return;
+    if (!/^[^\s@]+@[0-9a-f]{40}$/.test(value)) out("FAIL", `P13 ${dir}/${f} line ${line} has a uses: that is not pinned to a full commit SHA`);
+  };
+  const jobs = get(doc.contents, "jobs");
+  const jobsMap = res(jobs);
+  if (isMap(jobsMap)) {
+    for (const j of jobsMap.items) {
+      check(j.value);
+      const steps = res(get(j.value, "steps"));
+      if (isSeq(steps)) for (const s of steps.items) check(s);
+    }
+  }
+}
+if (uses === 0) out("ERROR", `P13: no uses: line was found in ${names.length} workflow files, so nothing was checked`);
+out("OK", String(uses));
+EOF
+
 p13() {
-  local f files=0 uses=0 ln rc re
-  re='@[0-9a-f]{40}([[:space:]"#'"'"']|$)'
-  for f in .github/workflows/*.yml .github/workflows/*.yaml; do
-    [ -f "$f" ] || continue
-    files=$((files + 1))
-    grep -n -E '^[[:space:]]*(-[[:space:]]+)?["'"'"']?uses["'"'"']?[[:space:]]*:' "$f" >"$tmp/uses" 2>/dev/null
-    rc=$?
-    case "$rc" in 0 | 1) ;; *) error "P13: grep could not read $f (exit $rc)" ;; esac
-    while IFS= read -r ln || [ -n "$ln" ]; do
-      [ -n "$ln" ] || continue
-      uses=$((uses + 1))
-      if ! [[ $ln =~ $re ]]; then
-        fail "P13 $f line ${ln%%:*} has a uses: that is not pinned to a full commit SHA"
-      fi
-    done <"$tmp/uses"
-  done
-  [ "$files" -gt 0 ] || error "P13: there is no workflow file in .github/workflows, so nothing was checked"
-  [ "$uses" -gt 0 ] || error "P13: no uses: line was found in $files workflow files, so nothing was checked"
-  passed "P13 every action is pinned ($uses uses: lines)"
+  run_inline "$P13_CODE"
+  case "$inline_kind" in
+    OK) ;;
+    FAIL) fail "P13 $(safe_text "${inline_text#P13 }")" ;;
+    *) error "P13: $(safe_text "${inline_text#P13: }")" ;;
+  esac
+  passed "P13 every action is pinned ($inline_text uses: lines)"
 }
 
 p14() {
-  local rc n
+  local rc n f
   git ls-files -z >"$tmp/names0" 2>/dev/null || error "P14: git ls-files failed"
   [ -s "$tmp/names0" ] || error "P14: the repository tracks no file"
-  tr '\0' '\n' <"$tmp/names0" >"$tmp/names"
-  grep -i -E 'private' "$tmp/names" >"$tmp/privatefiles" 2>/dev/null
+  grep -a -z -i -E 'private' "$tmp/names0" >"$tmp/privatefiles" 2>/dev/null
   rc=$?
   case "$rc" in 0 | 1) ;; *) error "P14: grep could not search the file names (exit $rc)" ;; esac
   if [ "$rc" -eq 0 ]; then
-    n=$(wc -l <"$tmp/privatefiles")
-    while IFS= read -r line; do detail "tracked: $line"; done <"$tmp/privatefiles"
-    fail "P14 $((n + 0)) tracked files have \"private\" in their name"
+    n=0
+    while IFS= read -r -d '' f; do
+      n=$((n + 1))
+      show_name "$f"
+      if [ -n "$shown_name" ]; then
+        detail "tracked: $shown_name"
+      fi
+    done <"$tmp/privatefiles"
+    fail "P14 $n tracked files have \"private\" in their name"
   fi
   [ -f package.json ] || error "P14: package.json is missing"
   node -e '

@@ -47,7 +47,7 @@ describe("P3 secrets", () => {
     commit(dir, "remove");
     const r = ready(dir, "--ci");
     expect(r.code).toBe(1);
-    expect(r.last).toBe("FAIL public-readiness: P3 gitleaks found 1 possible secrets; run: gitleaks git --no-banner --redact .");
+    expect(r.last).toBe("FAIL public-readiness: P3 gitleaks found 1 possible secrets; run: gitleaks git --no-banner --redact --log-opts=\"--all -m\" .");
     expect(r.stdout + r.stderr).not.toContain("aB3dE5gH7jK9mN1pQ3rS5tU7vW9xY1zA3bC5");
   });
 

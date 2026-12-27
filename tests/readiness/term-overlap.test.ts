@@ -172,6 +172,60 @@ describe("P5 term-overlap.js: errors, never a pass", () => {
   });
 });
 
+describe("P5 term-overlap.js: nothing private is printed, and the tool's own loader decides what a term is", () => {
+  it("T-RDY-01 (C-F1): an alias with no anchor is a fixed ERROR, with no word of the file and no stack, on either stream", () => {
+    const good = file(rule('    terms: ["alpha"]\n'));
+    write(work, "alias.yaml", `rules: [{id: JD-001, terms: [*${PRIVATE_WORD}]}]\n`);
+    for (const [a, b, which] of [
+      [good, join(work, "alias.yaml"), "second"],
+      [join(work, "alias.yaml"), good, "first"],
+    ] as const) {
+      const r = run(a, b);
+      expect([r.code, r.last]).toEqual([3, `ERROR term-overlap: the ${which} file does not parse as YAML`]);
+      expect(r.stdout + r.stderr).not.toContain(PRIVATE_WORD);
+      expect(r.stderr).toBe("");
+      expect(r.stdout + r.stderr).not.toMatch(/ReferenceError|\bat .*\(|node:internal/);
+    }
+  });
+
+  it("T-RDY-01 (C-F1): a file the parser accepts but the converter refuses, or a file that is not UTF-8, gives a fixed text too", () => {
+    const good = file(rule('    terms: ["alpha"]\n'));
+    write(work, "bomb.yaml", `a: &a [${PRIVATE_WORD}]\nrules: [{id: X, terms: *a, note: *a}]\nb: !!binary ${PRIVATE_WORD}\n`);
+    const r = run(good, join(work, "bomb.yaml"));
+    expect(r.code).toBe(3);
+    expect(r.stdout + r.stderr).not.toContain(PRIVATE_WORD);
+    expect(r.stderr).toBe("");
+    // The neighbouring case: a file with an anchor and an alias that resolve is read.
+    write(work, "ok.yaml", "rules:\n  - id: AA-001\n    terms: &t [omega]\n  - id: AA-002\n    terms: *t\n");
+    expect(run(good, join(work, "ok.yaml")).code).toBe(0);
+  });
+
+  it("T-RDY-11 (C-F11): an explicit YAML 1.1 directive does not turn `yes` into a boolean: the shared term is found", () => {
+    const a = file(rule('    terms: ["yes"]\n'));
+    write(work, "v11.yaml", "%YAML 1.1\n---\nrules:\n  - id: ZZ-001\n    terms: [yes]\n");
+    const r = run(a, join(work, "v11.yaml"));
+    expect([r.code, r.last]).toEqual([1, 'FAIL term-overlap: 1 term also in the second file (first: AA-001: term "yes" is also in the second file)']);
+    // Neighbour: another word in the same file is no overlap.
+    write(work, "v11b.yaml", "%YAML 1.1\n---\nrules:\n  - id: ZZ-001\n    terms: [no]\n");
+    expect(run(a, join(work, "v11b.yaml")).code).toBe(0);
+  });
+
+  it("T-RDY-11 (C-F11): a term that is a boolean or a number is refused, not turned into text", () => {
+    const a = file(rule('    terms: ["yes"]\n'));
+    for (const t of ["true", "12", "null"]) {
+      write(work, "t.yaml", `rules:\n  - id: ZZ-001\n    terms: [${t}]\n`);
+      const r = run(a, join(work, "t.yaml"));
+      expect([t, r.code, r.last]).toEqual([t, 3, "ERROR term-overlap: the second file has a term that is not text"]);
+    }
+  });
+
+  it("T-RDY-11 (C-F11): a file that the loader refuses (a key twice, a character that YAML forbids) is an ERROR with the same fixed text", () => {
+    const a = file(rule('    terms: ["alpha"]\n'));
+    write(work, "c.yaml", "rules:\n  - id: ZZ-001\n    terms: [\u0001]\n");
+    expect(run(a, join(work, "c.yaml")).last).toBe("ERROR term-overlap: the second file does not parse as YAML");
+  });
+});
+
 describe("P5 term-overlap.js: a slow reader", () => {
   it("gets the whole output, the result line included", () => {
     const many = file(rule(`    terms: [${Array.from({ length: 3000 }, (_, i) => `"Larkspur Analytics ${i}"`).join(", ")}]\n`));

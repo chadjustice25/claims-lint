@@ -8,6 +8,7 @@ import {
   ID_NSZ,
   NO_GITLEAKS_PATH,
   README,
+  testFile,
   WORKFLOW,
   cloneRepo,
   commit,
@@ -148,22 +149,22 @@ describe("P1 README limits and their tests", () => {
   });
 
   it("fails when no test file names the test of L6, or of L7", () => {
-    const six = variant((d) => write(d, "tests/unit.test.ts", `// ${ID_NSZ}05, 06, 08\n// ${ID_NET}01\n`));
+    const six = variant((d) => write(d, "tests/unit.test.ts", testFile(`${ID_NSZ}05, 06, 08`)));
     expect(ready(six, "--ci").last).toBe("FAIL public-readiness: P1 no test file names T-NSZ-07 (the test for L6)");
-    const seven = variant((d) => write(d, "tests/unit.test.ts", `// ${ID_NSZ}07\n// ${ID_NET}02\n`));
+    const seven = variant((d) => write(d, "tests/unit.test.ts", testFile(`${ID_NSZ}07`, `${ID_NET}02`)));
     expect(ready(seven, "--ci").last).toBe("FAIL public-readiness: P1 no test file names T-NET-01 (the test for L7)");
   });
 
   it("does not take an ID in a file that is not a test file, or a longer number", () => {
     const dir = variant((d) => {
-      write(d, "tests/unit.test.ts", `// ${ID_NSZ}070\n`);
+      write(d, "tests/unit.test.ts", testFile(`${ID_NSZ}070`, `${ID_NET}010`));
       write(d, "tests/notes.md", `${ID_NSZ}07 ${ID_NET}01\n`);
     });
     expect(ready(dir, "--ci").last).toBe("FAIL public-readiness: P1 no test file names T-NSZ-07 (the test for L6)");
   });
 
   it("accepts the ID written out in full", () => {
-    const dir = variant((d) => write(d, "tests/unit.test.ts", `// ${ID_NSZ}07: x\n// ${ID_NET}01\n`));
+    const dir = variant((d) => write(d, "tests/unit.test.ts", testFile(`${ID_NSZ}07`)));
     expect(ready(dir, "--ci").last).toBe(PASS8);
   });
 

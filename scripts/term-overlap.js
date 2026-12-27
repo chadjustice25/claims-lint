@@ -10,17 +10,21 @@
 // never printed.
 //
 // Exit codes: 0 PASS, 1 FAIL, 3 ERROR. The last line printed is the result line.
-// Needs the build: it normalises with dist/text/normalize.js.
+// Needs the build: it normalises with dist/text/normalize.js and reads both
+// files with the tool's own loader, dist/rules/load.js, so a term means here
+// what it means to `claims-lint`. Whatever goes wrong, the output is a fixed
+// text: no parser message, no stack and no content of either file.
 
-import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseDocument } from "yaml";
 import { finish } from "./finish.js";
 
 const name = "term-overlap";
 const error = (text) => finish(3, [`ERROR ${name}: ${text}`]);
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, "?");
+
+// Any other failure: a fixed text, never the message or the stack.
+process.on("uncaughtException", () => finish(3, [`ERROR ${name}: internal failure; no detail is shown because a file may be private`]));
 
 const args = process.argv.slice(2);
 if (args.length !== 2) error("usage: term-overlap.js FIRST SECOND");
@@ -36,6 +40,13 @@ const { mapped, normalize } = normalizeModule;
 if (typeof mapped !== "function" || typeof normalize !== "function") {
   error("dist/text/normalize.js has no normalize; run npm run build first");
 }
+let loadRulesFile;
+try {
+  ({ loadRulesFile } = await import(pathToFileURL(resolve(here, "..", "dist", "rules", "load.js")).href));
+} catch {
+  error("dist/rules/load.js is missing; run npm run build first");
+}
+if (typeof loadRulesFile !== "function") error("dist/rules/load.js has no loadRulesFile; run npm run build first");
 
 // Simple case folding, one code point at a time.
 function fold(c) {
@@ -56,29 +67,28 @@ function keyOf(term) {
 
 function load(which, path) {
   const label = which === 0 ? "the first file" : "the second file";
-  let text;
+  let loaded;
   try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return error(`cannot read ${label}`);
-  }
-  let doc;
-  try {
-    doc = parseDocument(text);
+    loaded = loadRulesFile(path);
   } catch {
     return error(`${label} does not parse as YAML`);
   }
-  if (doc.errors.length > 0) error(`${label} does not parse as YAML`);
-  const data = doc.toJS();
+  if (!loaded || loaded.ok !== true) {
+    // The loader's messages may quote the file: only the kind of failure is said.
+    const unreadable = loaded && Array.isArray(loaded.errors) && loaded.errors.some((e) => e && e.code === "NSZ-01");
+    return error(unreadable ? `cannot read ${label}` : `${label} does not parse as YAML`);
+  }
+  const data = loaded.value;
   if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.rules)) {
     error(`${label} has no rules list`);
   }
   const found = [];
   const add = (ruleId, value) => {
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-      const key = keyOf(String(value));
+    // Only text is a term, as in the tool: a number or a boolean is refused, not turned into text.
+    if (typeof value === "string") {
+      const key = keyOf(value);
       if (key === "") error(`${label} has a term with no characters left after normalising`);
-      found.push({ rule: ruleId, term: String(value), key });
+      found.push({ rule: ruleId, term: value, key });
     } else {
       error(`${label} has a term that is not text`);
     }

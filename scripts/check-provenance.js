@@ -10,8 +10,10 @@
 // the rows. A missing row, an extra row and a figure that differs are each a FAIL.
 //
 // LOG is a log file, or a folder whose .jsonl files are read. The log is
-// private: a line that is not JSON is an ERROR that names the file and the
-// line number and prints none of its text.
+// private: its path, its file names and its text are never printed. A log is
+// named by its number in the sorted list of the log files ("log 2, line 14").
+// A table row that cannot be read is a FAIL that names only its number in the
+// table. Two work orders with one number are a FAIL.
 //
 // Exit codes: 0 PASS, 1 FAIL, 3 ERROR. The last line printed is the result line.
 // The root is the folder above this script's folder.
@@ -37,7 +39,9 @@ try {
   error("cannot read docs/tasks");
 }
 const merged = new Map(); // number -> task id (file name without .md)
+const byNum = new Map(); // number -> task ids
 const numbers = new Set();
+const problems = [];
 for (const f of taskFiles) {
   let text;
   try {
@@ -47,46 +51,59 @@ for (const f of taskFiles) {
   }
   const m = /^\*\*Status:\*\*\s*([A-Za-z_-]+)/m.exec(text);
   if (!m) error(`docs/tasks/${f} has no **Status:** line`);
-  numbers.add(f.slice(0, 3));
-  if (m[1] === "merged") merged.set(f.slice(0, 3), f.slice(0, -3));
+  const num = f.slice(0, 3);
+  numbers.add(num);
+  byNum.set(num, [...(byNum.get(num) ?? []), f.slice(0, -3)]);
+  if (m[1] === "merged") merged.set(num, f.slice(0, -3));
 }
-if (merged.size === 0) error("no work order in docs/tasks has status merged, so nothing was checked");
+const duplicated = new Set();
+for (const [num, ids] of byNum) {
+  if (ids.length > 1) {
+    duplicated.add(num);
+    merged.delete(num);
+    problems.push(`order ${num}: ${ids.length} work orders have this number`);
+  }
+}
+if (merged.size === 0 && duplicated.size === 0) error("no work order in docs/tasks has status merged, so nothing was checked");
 
 // --- the log -----------------------------------------------------------------
 const logFiles = [];
-for (const path of logs) {
+logs.forEach((path, a) => {
+  const arg = logs.length === 1 ? "the log" : `log argument ${a + 1}`;
   let st;
   try {
     st = statSync(path);
   } catch {
-    error(`cannot read the log "${path}"`);
+    return error(`cannot read ${arg}`);
   }
   if (st.isDirectory()) {
     let entries;
     try {
-      entries = readdirSync(path).filter((f) => f.endsWith(".jsonl")).sort();
+      entries = readdirSync(path).filter((f) => f.endsWith(".jsonl"));
     } catch {
-      error(`cannot read the log folder "${path}"`);
+      return error(`cannot read the folder of ${arg}`);
     }
-    if (entries.length === 0) error(`the log folder "${path}" holds no .jsonl file`);
+    if (entries.length === 0) error(`the folder of ${arg} holds no .jsonl file`);
     for (const e of entries) logFiles.push(join(path, e));
   } else if (st.isFile()) {
     logFiles.push(path);
   } else {
-    error(`"${path}" is neither a file nor a folder`);
+    error(`${arg} is neither a file nor a folder`);
   }
-}
+});
+logFiles.sort();
 
 const attempts = new Map(); // task id -> { n, tokens }
 let records = 0;
-for (const file of logFiles) {
+logFiles.forEach((file, fileIndex) => {
+  const at = `log ${fileIndex + 1}`;
   let text;
   try {
     text = readFileSync(file, "utf8");
   } catch {
-    error(`cannot read the log file "${file}"`);
+    return error(`cannot read ${at}`);
   }
-  if (text === "") continue;
+  if (text === "") return;
   const lines = text.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   lines.forEach((line, i) => {
@@ -94,23 +111,23 @@ for (const file of logFiles) {
     try {
       rec = JSON.parse(line);
     } catch {
-      return error(`${file}: line ${i + 1} is not JSON`);
+      return error(`${at}, line ${i + 1} is not JSON`);
     }
     if (rec === null || typeof rec !== "object" || Array.isArray(rec)) {
-      return error(`${file}: line ${i + 1} is JSON but not a record (an object)`);
+      return error(`${at}, line ${i + 1} is JSON but not a record (an object)`);
     }
     records++;
     if (rec.record_type !== "attempt") return;
     const tokens = rec.usage && rec.usage.total_tokens;
     if (typeof rec.task_id !== "string" || !Number.isSafeInteger(tokens) || tokens < 0) {
-      return error(`${file}: line ${i + 1} is an attempt record without a task_id and a usage.total_tokens`);
+      return error(`${at}, line ${i + 1} is an attempt record without a task_id and a usage.total_tokens`);
     }
     const cur = attempts.get(rec.task_id) ?? { n: 0, tokens: 0 };
     cur.n += 1;
     cur.tokens += tokens;
     attempts.set(rec.task_id, cur);
   });
-}
+});
 if (records === 0) error("the log holds no records, so nothing was checked");
 
 // --- the README table --------------------------------------------------------
@@ -129,22 +146,37 @@ if (end === -1) end = readmeLines.length;
 const rows = []; // { num, target, attempts, tokens (null for "-"), text }
 let total = null;
 let totalCount = 0;
+const SEPARATOR = /^\s*:?-+:?\s*$/;
+let tableRow = 0; // the position of a row in the table, header and separator included
+const cellsOf = (line) => line.replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
 for (const line of readmeLines.slice(start + 1, end)) {
   if (!line.startsWith("|")) continue;
-  const cells = line.replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+  tableRow++;
+  const cells = cellsOf(line);
+  // The header and the line of dashes under it are not rows of orders.
+  if (tableRow === 1) continue;
+  if (tableRow === 2 && cells.every((c) => SEPARATOR.test(c))) continue;
+  const unreadable = () => {
+    problems.push(`row ${tableRow} of the table cannot be read`);
+  };
+  if (cells.length !== 4) {
+    unreadable();
+    continue;
+  }
   const link = /^\[(\d{3})\]\(([^)]*)\)$/.exec(cells[0] ?? "");
   const isTotal = /^\*\*Total\*\*$/.test(cells[0] ?? "");
-  if (!link && !isTotal) continue;
-  if (cells.length !== 4) error(`README.md: a table row has ${cells.length} cells, not 4`);
-  const num = (s) => {
-    const t = s.replace(/\*/g, "").trim();
-    if (t === "-") return null;
-    if (!/^\d{1,3}(,\d{3})*$|^\d+$/.test(t)) return error(`README.md: "${s}" is not a number`);
-    return Number(t.replace(/,/g, ""));
-  };
+  if (!link && !isTotal) {
+    unreadable();
+    continue;
+  }
   const attemptsCell = cells[2].replace(/\*/g, "").trim();
-  if (!/^\d+$/.test(attemptsCell)) error(`README.md: "${cells[2]}" is not a number of attempts`);
-  const entry = { attempts: Number(attemptsCell), tokens: num(cells[3]), dash: cells[3].replace(/\*/g, "").trim() === "-" };
+  const tokensCell = cells[3].replace(/\*/g, "").trim();
+  const dash = tokensCell === "-";
+  if (!/^\d+$/.test(attemptsCell) || !(dash || /^\d{1,3}(,\d{3})*$|^\d+$/.test(tokensCell))) {
+    unreadable();
+    continue;
+  }
+  const entry = { attempts: Number(attemptsCell), tokens: dash ? null : Number(tokensCell.replace(/,/g, "")), dash };
   if (isTotal) {
     total = entry;
     totalCount++;
@@ -153,7 +185,6 @@ for (const line of readmeLines.slice(start + 1, end)) {
   }
 }
 
-const problems = [];
 const byNumber = new Map();
 for (const r of rows) {
   if (byNumber.has(r.num)) problems.push(`order ${r.num}: more than one row in the README table`);
@@ -179,7 +210,7 @@ for (const [num, id] of merged) {
   }
 }
 for (const r of rows) {
-  if (!merged.has(r.num)) {
+  if (!merged.has(r.num) && !duplicated.has(r.num)) {
     problems.push(
       numbers.has(r.num)
         ? `row ${r.num}: that order is not merged`

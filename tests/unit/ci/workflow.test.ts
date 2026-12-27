@@ -40,7 +40,7 @@ describe("ci workflow", () => {
       "scripts/expect.sh tests/golden/bad-resume.expected -- npx --no-install claims-lint check examples/jane-doe/samples/bad-resume.md --rules examples/jane-doe/rules.yaml",
       "scripts/expect.sh tests/golden/product-page.expected -- npx --no-install claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml",
       "node scripts/check-deps.js",
-      "gitleaks git --no-banner --redact .",
+      'gitleaks git --no-banner --redact --log-opts="--all -m" .',
       "scripts/public-readiness.sh --ci",
     ]);
   });
@@ -53,6 +53,16 @@ describe("ci workflow", () => {
     expect(install).toMatch(/sha256sum --check/);
     expect(install).toMatch(/>> "\$GITHUB_PATH"/);
     expect(runs.indexOf(install)).toBeLessThan(runs.indexOf("npm run check"));
+  });
+
+  it("T-RDY-05 (C-F5): scans every ref and shows a merge against each parent, so a secret that only a merge holds is seen", () => {
+    const scan = runs.map(String).filter((r) => r.startsWith("gitleaks git"));
+    expect(scan).toHaveLength(1);
+    expect(scan[0]).toContain('--log-opts="--all -m"');
+    expect(scan[0]).toContain("--redact");
+    // The step is not skipped on a pull request.
+    const step = steps.find((x) => String(x.run ?? "").startsWith("gitleaks git"));
+    expect(step?.if).toBeUndefined();
   });
 
   it("leaves out only the readiness check on a pull request, and nothing on a push", () => {

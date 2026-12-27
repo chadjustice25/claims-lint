@@ -21,18 +21,25 @@ function deps(list: string[]): Record<string, string> {
   return Object.fromEntries(list.map((d) => [d, "1.0.0"]));
 }
 
+/** The lock entry of a registry package, as npm writes it. */
+function entry(d: string, version = "1.0.0"): Record<string, unknown> {
+  const base = d.includes("/") ? d.slice(d.indexOf("/") + 1) : d;
+  return { version, resolved: `https://registry.npmjs.org/${d}/-/${base}-${version}.tgz`, integrity: "sha512-AAAA" };
+}
+
+function lockOf(root: Record<string, unknown>, names: string[] = APPROVED, change: (d: string, e: Record<string, unknown>) => Record<string, unknown> = (_d, e) => e): string {
+  const packages: Record<string, unknown> = { "": { name: "x", ...root } };
+  for (const d of names) packages[`node_modules/${d}`] = change(d, entry(d));
+  return JSON.stringify({ name: "x", lockfileVersion: 3, packages });
+}
+
 function fixture(opts: { pkg?: string[]; lock?: string[]; lockVersions?: Record<string, string> } = {}): string {
   const dir = join(work, `f${++n}`);
   mkdirSync(dir);
   copyScripts(dir, ["check-deps.js"]);
   const pkg = { name: "x", private: true, type: "module", dependencies: deps(opts.pkg ?? APPROVED), devDependencies: { vitest: "1" } };
-  const lock = {
-    name: "x",
-    lockfileVersion: 3,
-    packages: { "": { name: "x", dependencies: { ...deps(opts.lock ?? APPROVED), ...(opts.lockVersions ?? {}) } } },
-  };
   write(dir, "package.json", JSON.stringify(pkg));
-  write(dir, "package-lock.json", JSON.stringify(lock));
+  write(dir, "package-lock.json", lockOf({ dependencies: { ...deps(opts.lock ?? APPROVED), ...(opts.lockVersions ?? {}) } }));
   write(dir, "src/main.ts", 'import { parse } from "yaml";\nexport const x = parse;\n');
   return dir;
 }
@@ -84,11 +91,7 @@ describe("T-NET-01: runtime dependencies are exactly the approved four", () => {
     write(a, "package.json", JSON.stringify({ private: true, dependencies: deps(APPROVED), optionalDependencies: { x: "1" } }));
     expect(check(a).last).toBe('FAIL check-deps: 1 problem (first: package.json: "optionalDependencies" is not empty)');
     const b = fixture();
-    write(
-      b,
-      "package-lock.json",
-      JSON.stringify({ packages: { "": { dependencies: deps(APPROVED), peerDependencies: { x: "1" } } } }),
-    );
+    write(b, "package-lock.json", lockOf({ dependencies: deps(APPROVED), peerDependencies: { x: "1" } }));
     expect(check(b).last).toBe('FAIL check-deps: 1 problem (first: package-lock.json: "peerDependencies" is not empty)');
   });
 
@@ -109,6 +112,55 @@ describe("T-NET-01: runtime dependencies are exactly the approved four", () => {
     write(noRoot, "package-lock.json", JSON.stringify({ packages: {} }));
     expect(check(noRoot).code).toBe(3);
     for (const dir of [noSrc, empty, noPkg, bad, noRoot]) expect(check(dir).code).toBe(3);
+  });
+});
+
+describe("T-NET-01 (C-F13): the package behind a dependency name is the approved one", () => {
+  const withSpec = (spec: string, d = "yaml") => {
+    const dir = fixture();
+    const pkg = JSON.parse(readText(dir, "package.json"));
+    pkg.dependencies[d] = spec;
+    write(dir, "package.json", JSON.stringify(pkg));
+    write(dir, "package-lock.json", lockOf({ dependencies: { ...deps(APPROVED), [d]: spec } }));
+    return dir;
+  };
+
+  it("T-NET-01 (C-F13): refuses an alias, an address, a git or file source, a tag and a link, in both files", () => {
+    for (const spec of ["npm:typescript@7.0.2", "https://example.test/yaml.tgz", "git+https://example.test/yaml.git", "github:eemeli/yaml", "eemeli/yaml", "file:../yaml", "link:../yaml", "workspace:*", "latest", "", "1.0.0 || npm:x@1"]) {
+      const r = check(withSpec(spec));
+      expect([spec, r.code]).toEqual([spec, 1]);
+      expect(r.stdout).toContain('package.json: "yaml" is not a version range from the npm registry');
+      expect(r.stdout).toContain('package-lock.json: "yaml" is not a version range from the npm registry');
+    }
+  });
+
+  it("T-NET-01 (C-F13): accepts the forms of a registry version range", () => {
+    for (const spec of ["1.0.0", "^1.0.0", "~1.2", ">=1.0.0 <2", "1.x", "*", "1.0.0 - 2.0.0", "^1.0.0 || ^2.0.0", "2.0.0-beta.1", "v1.0.0"]) {
+      const dir = withSpec(spec);
+      expect([spec, check(dir).last]).toEqual([spec, "PASS check-deps: 4 runtime dependencies, 1 source files, no network use found"]);
+    }
+  });
+
+  it("T-NET-01 (C-F13): fails when the lock entry is another package with the right key (its name field, its address, or a link)", () => {
+    const other = (change: (e: Record<string, unknown>) => Record<string, unknown>, what: string) => {
+      const dir = fixture();
+      write(dir, "package-lock.json", lockOf({ dependencies: deps(APPROVED) }, APPROVED, (d, e) => (d === "yaml" ? change(e) : e)));
+      const r = check(dir);
+      expect([what, r.code]).toEqual([what, 1]);
+      return r.last;
+    };
+    expect(other((e) => ({ ...e, name: "typescript" }), "name")).toBe('FAIL check-deps: 1 problem (first: package-lock.json: the entry for "yaml" is another package (it says it is "typescript"))');
+    expect(other((e) => ({ ...e, resolved: "https://registry.npmjs.org/typescript/-/typescript-1.0.0.tgz" }), "resolved")).toMatch(/does not resolve to the registry package of that name/);
+    expect(other((e) => ({ ...e, resolved: "https://example.test/yaml/-/yaml-1.0.0.tgz" }), "host")).toMatch(/does not resolve to the registry package of that name/);
+    expect(other((e) => ({ ...e, resolved: undefined }), "no address")).toMatch(/does not resolve to the registry package of that name/);
+    expect(other((e) => ({ link: true, resolved: "../yaml" }), "link")).toMatch(/has no registry version/);
+    expect(other((e) => ({ ...e, integrity: undefined }), "integrity")).toMatch(/has no integrity hash/);
+  });
+
+  it("T-NET-01 (C-F13): fails when the lock file has no entry for a dependency", () => {
+    const dir = fixture();
+    write(dir, "package-lock.json", lockOf({ dependencies: deps(APPROVED) }, APPROVED.filter((d) => d !== "yaml")));
+    expect(check(dir).last).toBe('FAIL check-deps: 1 problem (first: package-lock.json: no entry node_modules/yaml, so the package cannot be identified)');
   });
 });
 

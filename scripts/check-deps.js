@@ -3,6 +3,11 @@
 // the four approved ones, in package.json and in the root entry of
 // package-lock.json, and nothing under src/ reaches for the network.
 //
+// The check covers the package, not only its name (DESIGN.md 9.1): the version
+// in package.json and in the root entry of the lock file is a version range
+// from the npm registry (no alias, address, git, file or tag), and the lock
+// entry of the dependency is the registry package of that name, at that version.
+//
 // A partial check: it reads the source as text and reports anything that looks
 // like network use, comments and messages included, so it over-reports before
 // it misses. The README says it is partial (limit L7).
@@ -73,6 +78,51 @@ function nonEmpty(v) {
   return true;
 }
 
+// One comparator of a version range: an operator, then a version that may stop short.
+const COMPARATOR = /^(?:[\^~]|[<>]=?|=)?v?(?:\d+|[xX*])(?:\.(?:\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+function isRange(spec) {
+  if (typeof spec !== "string" || spec.trim() === "") return false;
+  return spec.split("||").every((part) => {
+    const tokens = part.trim().split(/\s+/);
+    if (tokens.length === 0 || tokens[0] === "") return false;
+    // A hyphen range "1.2.3 - 2.3.4" has the hyphen as a token of its own.
+    return tokens.every((t, i) => (t === "-" ? i > 0 && i < tokens.length - 1 : COMPARATOR.test(t)));
+  });
+}
+
+function checkSpec(label, d, spec) {
+  if (spec === undefined) return;
+  if (!isRange(spec)) {
+    problems.push(`${label}: "${d}" is not a version range from the npm registry (an alias, an address, a git or file source or a tag is refused)`);
+  }
+}
+
+// The lock entry of a dependency is the registry package of that name.
+function checkEntry(d, lock) {
+  const entry = lock.packages[`node_modules/${d}`];
+  if (!entry || typeof entry !== "object") {
+    problems.push(`package-lock.json: no entry node_modules/${d}, so the package cannot be identified`);
+    return;
+  }
+  if (entry.name !== undefined && entry.name !== d) {
+    problems.push(`package-lock.json: the entry for "${d}" is another package (it says it is "${String(entry.name)}")`);
+    return;
+  }
+  if (entry.link === true || typeof entry.version !== "string" || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(entry.version)) {
+    problems.push(`package-lock.json: the entry for "${d}" has no registry version`);
+    return;
+  }
+  const base = d.includes("/") ? d.slice(d.indexOf("/") + 1) : d;
+  const want = `https://registry.npmjs.org/${d}/-/${base}-${entry.version}.tgz`;
+  if (entry.resolved !== want) {
+    problems.push(`package-lock.json: the entry for "${d}" does not resolve to the registry package of that name`);
+  }
+  if (typeof entry.integrity !== "string" || entry.integrity === "") {
+    problems.push(`package-lock.json: the entry for "${d}" has no integrity hash`);
+  }
+}
+
 const pkg = readJson("package.json");
 const lock = readJson("package-lock.json");
 if (typeof pkg !== "object" || pkg === null || Array.isArray(pkg)) error("package.json is not an object");
@@ -87,9 +137,13 @@ for (const field of OTHER_RUNTIME_FIELDS) {
   if (nonEmpty(pkg[field])) problems.push(`package.json: "${field}" is not empty`);
   if (nonEmpty(lockRoot[field])) problems.push(`package-lock.json: "${field}" is not empty`);
 }
+if (typeof lock.packages !== "object" || lock.packages === null) error("package-lock.json has no packages");
 for (const d of APPROVED) {
   const a = pkg.dependencies && pkg.dependencies[d];
   const b = lockRoot.dependencies && lockRoot.dependencies[d];
+  checkSpec("package.json", d, a);
+  checkSpec("package-lock.json", d, b);
+  if (a !== undefined && b !== undefined) checkEntry(d, lock);
   if (a !== undefined && b !== undefined && a !== b) {
     problems.push(`"${d}" is "${a}" in package.json and "${b}" in package-lock.json`);
   }

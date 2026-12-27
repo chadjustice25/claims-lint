@@ -118,6 +118,40 @@ describe("P12 check-provenance.js: each way the README can be wrong is a FAIL", 
     expect(run(root(), log(noted)).code).toBe(0);
   });
 
+  it("T-RDY-18 (C-F18): a row that cannot be read is a FAIL that quotes only its number in the table", () => {
+    const bad = (from: string, to: string) => {
+      const r = run(root(README.replace(from, to)), log(LOG));
+      expect(r.code).toBe(1);
+      expect(r.stdout).not.toContain("lots");
+      expect(r.stdout).not.toContain("secretword");
+      return r.last;
+    };
+    expect(bad("| 1 | 100 |", "| 1 | lots |")).toMatch(/^FAIL provenance: \d+ problems? \(first: row 3 of the table cannot be read\)$/);
+    expect(bad("| 1 | 100 |", "| secretword | 100 |")).toMatch(/row 3 of the table cannot be read/);
+    expect(bad("| First | 1 | 100 |", "| First | 1 | 100 | extra |")).toMatch(/row 3 of the table cannot be read/);
+  });
+
+  it("T-RDY-18 (C-F18): an extra row without a link, in the form of the others, is a FAIL, and so is the total it would change", () => {
+    const readme = README.replace("| **Total**", "| 022 | AQ-2 | 1 | 123 |\n| **Total**");
+    const r = run(root(readme), log(LOG));
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("row 5 of the table cannot be read");
+    expect(r.last).toMatch(/^FAIL provenance: /);
+    // The neighbouring case: the table as it is passes.
+    expect(run(root(), log(LOG)).code).toBe(0);
+  });
+
+  it("T-RDY-19 (C-F19): two work orders with one number are a FAIL, naming the number and neither file", () => {
+    const dir = root(README, { "002-twin-of-the-second": "merged" });
+    const r = run(dir, log(LOG));
+    expect(r.code).toBe(1);
+    expect(r.last).toBe("FAIL provenance: 1 problem (first: order 002: 2 work orders have this number)");
+    expect(r.stdout).not.toContain("twin");
+    // An open order that shares a number with a merged one is the same fault.
+    const open = run(root(README, { "001-reused": "open" }), log(LOG));
+    expect([open.code, open.last]).toEqual([1, "FAIL provenance: 1 problem (first: order 001: 2 work orders have this number)"]);
+  });
+
   it("a merged order that gains a row only when its status is merged", () => {
     expect(fail(README, LOG, { "003-not-merged": "merged" })).toMatch(/order 003: merged, but no row/);
   });
@@ -130,39 +164,55 @@ describe("P12 check-provenance.js: what it cannot judge is an ERROR", () => {
     return r.last;
   };
 
-  it("a log line that is not JSON names the file and line and prints none of its text", () => {
+  it("T-RDY-04 (C-F4): a log line that is not JSON is named by the log's number and the line, with no path and none of its text", () => {
     const path = log(`${LOG}this is not json ${PRIVATE_WORD}\n`);
     const r = run(root(), path);
     expect(r.code).toBe(3);
-    expect(r.last).toBe(`ERROR provenance: ${path}: line 6 is not JSON`);
+    expect(r.last).toBe("ERROR provenance: log 1, line 6 is not JSON");
+    expect(r.stdout + r.stderr).not.toContain(path);
+    expect(r.stdout + r.stderr).not.toContain("check-provenance-");
     expect(r.stdout + r.stderr).not.toContain(PRIVATE_WORD);
     expect(r.stdout + r.stderr).not.toContain("this is not json");
   });
 
   it("a blank line, a line of JSON that is not a record, and an attempt without figures", () => {
     const blank = log(`${LOG}\n${LOG}`);
-    expect(error(root(), blank)).toBe(`ERROR provenance: ${blank}: line 6 is not JSON`);
+    expect(error(root(), blank)).toBe("ERROR provenance: log 1, line 6 is not JSON");
     const array = log(`${LOG}[1,2]\n`);
-    expect(error(root(), array)).toBe(`ERROR provenance: ${array}: line 6 is JSON but not a record (an object)`);
+    expect(error(root(), array)).toBe("ERROR provenance: log 1, line 6 is JSON but not a record (an object)");
     const bare = log(`${LOG}7\n`);
     expect(error(root(), bare)).toMatch(/line 6 is JSON but not a record/);
     const noUsage = log(`${LOG}${JSON.stringify({ record_type: "attempt", task_id: "001-first" })}\n`);
-    expect(error(root(), noUsage)).toBe(`ERROR provenance: ${noUsage}: line 6 is an attempt record without a task_id and a usage.total_tokens`);
+    expect(error(root(), noUsage)).toBe("ERROR provenance: log 1, line 6 is an attempt record without a task_id and a usage.total_tokens");
     const text = log(`${LOG}${JSON.stringify({ record_type: "attempt", task_id: "001-first", usage: { total_tokens: "12" } })}\n`);
     expect(error(root(), text)).toMatch(/line 6 is an attempt record without/);
   });
 
-  it("a bad line in the second file names the second file", () => {
+  it("T-RDY-04 (C-F4): a bad line is named by the number of its log in sorted order, whatever the order of the arguments", () => {
     const a = log(LOG);
     const b = log(`{"a":1}\n{broken ${PRIVATE_WORD}\n`);
-    const r = run(root(), a, b);
-    expect(r.last).toBe(`ERROR provenance: ${b}: line 2 is not JSON`);
+    const [first, second] = [a, b].sort();
+    const r = run(root(), second as string, first as string);
+    expect(r.last).toBe(`ERROR provenance: log ${[a, b].sort().indexOf(b) + 1}, line 2 is not JSON`);
     expect(r.stdout + r.stderr).not.toContain(PRIVATE_WORD);
+    expect(r.stdout + r.stderr).not.toContain(b);
+  });
+
+  it("T-RDY-04 (C-F4): a log that is a folder is numbered by its .jsonl files in sorted order, and no path or file name is printed", () => {
+    const folder = join(work, `secret-folder-${PRIVATE_WORD}`);
+    mkdirSync(folder);
+    write(folder, "a-one.jsonl", LOG);
+    write(folder, `b-${PRIVATE_WORD}.jsonl`, '{"a":1}\n{broken\n');
+    const r = run(root(), folder);
+    expect(r.last).toBe("ERROR provenance: log 2, line 2 is not JSON");
+    expect(r.stdout + r.stderr).not.toContain(PRIVATE_WORD);
+    expect(run(root(), join(work, `missing-${PRIVATE_WORD}`)).stdout).not.toContain(PRIVATE_WORD);
+    expect(run(root(), join(work, `missing-${PRIVATE_WORD}`)).last).toBe("ERROR provenance: cannot read the log");
   });
 
   it("an empty log, a missing log, an empty folder and no argument", () => {
     expect(error(root(), log(""))).toBe("ERROR provenance: the log holds no records, so nothing was checked");
-    expect(error(root(), join(work, "nothing-here"))).toMatch(/^ERROR provenance: cannot read the log /);
+    expect(error(root(), join(work, "nothing-here"))).toBe("ERROR provenance: cannot read the log");
     const empty = join(work, "empty-folder");
     mkdirSync(empty);
     expect(error(root(), empty)).toMatch(/holds no \.jsonl file$/);
@@ -178,10 +228,6 @@ describe("P12 check-provenance.js: what it cannot judge is an ERROR", () => {
     expect(error(none, log(LOG))).toBe("ERROR provenance: no work order in docs/tasks has status merged, so nothing was checked");
   });
 
-  it("a table row with a figure that is not a number", () => {
-    expect(error(root(README.replace("| 1 | 100 |", "| 1 | lots |")), log(LOG))).toBe('ERROR provenance: README.md: "lots" is not a number');
-    expect(error(root(README.replace("| 1 | 100 |", "| one | 100 |")), log(LOG))).toBe('ERROR provenance: README.md: "one" is not a number of attempts');
-  });
 
   it("reads the section only up to the next heading", () => {
     const dir = root(README + "\n## After\n\n| [007](docs/tasks/007-x.md) | X | 5 | 5 |\n");
