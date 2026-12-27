@@ -72,9 +72,9 @@ rules:
     terms: ["fluent"]
     allow:
       - id: JD-004-A1
-        terms: ["native English speaker"]
+        terms: ["fluent English speaker"]
         reason: "Permitted phrase."
-        fixture: "Native English speaker with conversational Spanish."
+        fixture: "A fluent English speaker with conversational Spanish."
       - id: ${second}
         terms: ["fluent in Python"]
         reason: "Permitted phrase."
@@ -265,7 +265,7 @@ describe("against follows the case setting", () => {
       [
         `    terms: ["a"]\n`,
         `    terms: ["a"]\n${caseLine}    near: { terms: [${near}], words: 6 }\n` +
-          `    allow:\n      - { id: JD-001-A1, terms: ["x"], against: ["${against}"], reason: "r", fixture: "f" }\n`,
+          `    allow:\n      - { id: JD-001-A1, terms: ["a"], against: ["${against}"], reason: "r", fixture: "a" }\n`,
       ],
     );
   const withDefaults = (yaml: string, c: string): string =>

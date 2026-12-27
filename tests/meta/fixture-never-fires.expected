@@ -1,0 +1,3 @@
+command: selftest --rules tests/meta/fixture-never-fires.yaml
+exit: 1
+last: FAIL claims-lint selftest: 1 rules, 2 fixtures, 1 failures (first: JD-901 must_fail[0])

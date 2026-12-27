@@ -409,7 +409,7 @@ rules:
 
   it("V13 against without near, and against naming a non-near term", () => {
     const against = (a: string): string =>
-      `{ id: JD-001-A1, terms: ["x"], against: [${a}], reason: "r", fixture: "f" }`;
+      `{ id: JD-001-A1, terms: ["a"], against: [${a}], reason: "r", fixture: "a" }`;
     expect(errs(allowRule(against('"French"')))).toEqual([
       ["V13", 13, 'JD-001: invalid allow entry 1: "against" needs a rule with "near"'],
     ]);

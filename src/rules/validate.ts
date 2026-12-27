@@ -1,3 +1,5 @@
+import { AllowSet, occurrences, termKey } from "../engine/allow.js";
+import { mapped, normalize } from "../text/normalize.js";
 import type { LoadResult } from "./load.js";
 import {
   ALLOWED_KEYS,
@@ -40,7 +42,8 @@ import type {
 
 // Rules validation (DESIGN.md 1.7). Takes the loader's output and returns a
 // typed rules file, or every error with its V-code, line and exact message.
-// V18 needs the text pipeline and is built in milestone M1.
+// V18 needs the text functions: it is looked for after the shape checks, in each
+// rule that has no other error, and only when `defaults` has none.
 
 export interface ValidationError {
   code: string;
@@ -132,6 +135,18 @@ function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
 function must<T>(v: T | undefined): T {
   if (v === undefined) throw new Error("internal: validated value missing");
   return v;
+}
+
+/** Does the entry's match in its own fixture cover an occurrence of one of the rule's own
+ *  terms (anchor, `near` or `nouns`)? The fixture is read as an allow fixture is: `txt`,
+ *  normalised, with the rule's case setting. */
+function masksSomething(rule: Exclude<Rule, { type: "require_with" }>, entry: AllowEntry, defCase: CaseMode): boolean {
+  const mode = rule.case ?? defCase;
+  const text = normalize(mapped(entry.fixture)).text;
+  const own = [...(rule.type === "forbid" ? rule.terms : rule.nouns), ...(rule.near?.terms ?? [])];
+  const nearKeys = (rule.near?.terms ?? []).map((t) => termKey(t, mode));
+  const set = new AllowSet([entry], mode, text, nearKeys);
+  return occurrences(own, mode, text).some((span) => set.any(span));
 }
 
 export function validateRules(
@@ -1024,6 +1039,18 @@ export function validateRules(
       if (typed === undefined || errors.length > errorsBefore) rulesOk = false;
       else rules.push(typed);
     });
+  }
+
+  // V18 (DESIGN.md 1.7, 3.3): an exception that permits nothing in its own fixture.
+  if (defaults !== undefined) {
+    for (const rule of rules) {
+      if (rule.type === "require_with") continue;
+      for (const entry of rule.allow) {
+        if (!masksSomething(rule, entry, defCase)) {
+          add("V18", entry.line, `${rule.id}: allow "${entry.id}" masks nothing in its fixture`);
+        }
+      }
+    }
   }
 
   if (errors.length > 0 || !rulesOk || !schemaOk || ledger === undefined || defaults === undefined) {

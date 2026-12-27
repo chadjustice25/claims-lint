@@ -1,0 +1,3 @@
+command: selftest --rules tests/no-silent-zero/all-retired.yaml
+exit: 3
+last: ERROR claims-lint: no rules to test in "tests/no-silent-zero/all-retired.yaml" (1 retired)

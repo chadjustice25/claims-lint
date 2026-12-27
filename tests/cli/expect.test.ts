@@ -21,11 +21,11 @@ afterAll(() => {
 });
 
 describe("expect scripts", () => {
-  // Sixteen node processes, one after another: 1.6 to 4.5 s on a fast Mac.
+  // Seventeen node processes, one after another: 1.6 to 4.5 s on a fast Mac.
   it("every case in tests/invalid passes", () => {
     const r = expectAll("tests/invalid");
     expect(r.code).toBe(0);
-    expect(r.last).toBe("PASS expect-all: 16 cases in 1 directories");
+    expect(r.last).toBe("PASS expect-all: 17 cases in 1 directories");
   }, 30000);
 
   it("a wrong last line fails, and the FAIL line names the case", () => {
@@ -152,7 +152,7 @@ describe("expect scripts", () => {
         env: { ...process.env, ...env },
       });
       expect(all.status).toBe(0);
-      expect(all.stdout.trimEnd().split("\n").pop()).toBe("PASS expect-all: 16 cases in 1 directories");
+      expect(all.stdout.trimEnd().split("\n").pop()).toBe("PASS expect-all: 17 cases in 1 directories");
     }
   }, 30000);
 

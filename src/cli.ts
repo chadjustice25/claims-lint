@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { checkCommand } from "./commands/check.js";
+import { selftestCommand } from "./commands/selftest.js";
 import { validateCommand } from "./commands/validate.js";
 import type { CommandResult, Handler } from "./commands/validate.js";
 import { readVersion } from "./commands/version.js";
 
-// Later tasks add selftest, explain, drift as one entry each.
+// Later tasks add explain and drift as one entry each.
 const commands: Record<string, Handler> = {
   check: checkCommand,
+  selftest: selftestCommand,
   validate: validateCommand,
 };
 

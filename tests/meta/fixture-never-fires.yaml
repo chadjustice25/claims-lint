@@ -1,0 +1,19 @@
+schema: claims-lint/v1
+rules:
+  - id: JD-901
+    type: forbid
+    severity: error
+    status: approved
+    message: "Superlatives the ledger does not support."
+    source:
+      kind: external
+      ref: "LEDGER.md, section Words she never uses"
+    approved: { by: "Jane Doe", date: "2026-10-25" }
+    terms: ["single-handedly"]
+    fixtures:
+      must_fail:
+        # Defect: this text does not contain the term, so the rule gives no finding.
+        - text: "I rebuilt the reporting stack with two colleagues."
+          reason: 'JD-901 forbidden term "single-handedly"'
+      must_pass:
+        - text: "I rebuilt the reporting stack with two colleagues."

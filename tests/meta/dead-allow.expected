@@ -1,0 +1,3 @@
+command: selftest --rules tests/meta/dead-allow.yaml
+exit: 3
+last: ERROR claims-lint: tests/meta/dead-allow.yaml:14: JD-904: allow "JD-904-A1" masks nothing in its fixture

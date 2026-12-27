@@ -5,11 +5,10 @@ import { jsonReport } from "../report/json.js";
 import { summarize } from "../report/summary.js";
 import { textLines } from "../report/text.js";
 import type { FileReport, RunModel } from "../report/types.js";
-import { loadRulesFile, reasonFor } from "../rules/load.js";
+import { reasonFor } from "../rules/load.js";
 import type { Format, Rule, RulesFile } from "../rules/schema.js";
-import { formatError, validateRules } from "../rules/validate.js";
 import type { ScopeMode } from "../text/scope.js";
-import { flagValue } from "./args.js";
+import { flagValue, loadValidRules, oneError, selectOnly } from "./args.js";
 import { checkFile } from "./check-file.js";
 import type { CheckConfig } from "./check-file.js";
 import type { CommandResult, Handler } from "./validate.js";
@@ -197,18 +196,6 @@ function failedFile(path: string, message: string): FileReport {
   };
 }
 
-// What `validate` prints for an invalid rules file: every message, then the result line.
-function rulesProblem(messages: string[]): CommandResult {
-  const first = messages[0] ?? "invalid rules file";
-  const more = messages.length - 1;
-  const suffix = more === 0 ? "" : more === 1 ? " (+1 more error)" : ` (+${more} more errors)`;
-  return { lines: messages, line: `ERROR claims-lint: ${first}${suffix}`, code: 3 };
-}
-
-function oneError(message: string): CommandResult {
-  return { line: `ERROR claims-lint: ${message}`, code: 3 };
-}
-
 export const checkCommand: Handler = (argv) => {
   const parsed = parseArgs(argv);
   if (!parsed.ok) return oneError(parsed.message);
@@ -223,17 +210,10 @@ export const checkCommand: Handler = (argv) => {
   }
 
   // The rules file.
-  const loaded = loadRulesFile(a.rules);
-  let rulesFile: RulesFile;
-  let counts: { approved: number; candidate: number; retired: number };
-  if (!loaded.ok) {
-    return rulesProblem(loaded.errors.map((e) => (e.line === null ? e.message : formatError(a.rules, { code: e.code, line: e.line, message: e.message }))));
-  } else {
-    const v = validateRules(loaded);
-    if (!v.ok) return rulesProblem(v.errors.map((e) => formatError(a.rules, e)));
-    rulesFile = v.rules;
-    counts = v.counts;
-  }
+  const loaded = loadValidRules(a.rules);
+  if (!loaded.ok) return loaded.result;
+  const rulesFile: RulesFile = loaded.rulesFile;
+  const counts = loaded.counts;
 
   const model: RunModel = {
     version: readVersion(),
@@ -256,14 +236,9 @@ export const checkCommand: Handler = (argv) => {
   if (counts.approved === 0) {
     model.errors.push(`no approved rules in "${a.rules}" (${counts.candidate} candidate)`);
   } else {
-    if (a.only !== undefined) {
-      const ids = new Set(run.map((r) => r.id));
-      const hit = a.only.filter((id) => ids.has(id));
-      const miss = a.only.find((id) => !ids.has(id));
-      if (hit.length === 0) model.errors.push("--only matched no rules");
-      else if (miss !== undefined) model.errors.push(`--only matched no rule "${miss}"`);
-      else run = run.filter((r) => a.only?.includes(r.id) === true);
-    }
+    const picked = selectOnly(run, a.only);
+    if (!picked.ok) model.errors.push(picked.message);
+    else run = picked.rules;
     if (model.errors.length === 0) {
       model.rulesRun = run.length;
       if (a.files.length === 0) model.errors.push("no input files");
