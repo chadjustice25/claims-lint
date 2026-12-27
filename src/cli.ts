@@ -25,8 +25,12 @@ const flagCommands: Record<string, Handler> = {
   },
 };
 
+// Test-only (DESIGN.md 5.5). `1` throws inside `run`; `timer` and `reject` fail
+// outside it, where only the two process listeners below can catch them.
+const testFault = process.env["CLAIMS_LINT_TEST_FAULT"];
+
 function run(argv: string[]): CommandResult {
-  if (process.env["CLAIMS_LINT_TEST_FAULT"] === "1") {
+  if (testFault === "1") {
     throw new Error("test fault");
   }
   const first = argv[0];
@@ -91,8 +95,16 @@ function fault(e: unknown): void {
 process.on("uncaughtException", fault);
 process.on("unhandledRejection", fault);
 
-try {
-  finish(run(process.argv.slice(2)));
-} catch (e) {
-  fault(e);
+if (testFault === "timer") {
+  setTimeout(() => {
+    throw new Error("test fault (timer)");
+  }, 0);
+} else if (testFault === "reject") {
+  void Promise.reject(new Error("test fault (reject)"));
+} else {
+  try {
+    finish(run(process.argv.slice(2)));
+  } catch (e) {
+    fault(e);
+  }
 }

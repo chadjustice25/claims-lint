@@ -48,4 +48,18 @@ describe("cli skeleton", () => {
       "ERROR claims-lint: internal error: test fault",
     );
   });
+
+  // Only the two process listeners can catch these. Node hands an unhandled rejection
+  // to `uncaughtException` unless its settings silence it, so `unhandledRejection` is
+  // tested with those settings: without the listener the crash would exit 0.
+  it.each([
+    ["timer", ""],
+    ["reject", ""],
+    ["reject", "--unhandled-rejections=none"],
+  ])("a fault outside a command is caught: %s %s (T-EXIT-06)", (kind, options) => {
+    const line = `ERROR claims-lint: internal error: test fault (${kind})`;
+    const r = run(["--version"], { CLAIMS_LINT_TEST_FAULT: kind, NODE_OPTIONS: options });
+    expectCase(r, 3, line);
+    expect(r.stdout).toBe(`${line}\n`);
+  });
 });
