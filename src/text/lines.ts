@@ -1,0 +1,173 @@
+import type { Format, LineSelector, LinesFilter } from "../rules/schema.js";
+import { flattenDetailed } from "./markdown.js";
+import { mapped, normalize } from "./normalize.js";
+import type { Region } from "./scope.js";
+import { splitLines } from "./scope.js";
+import { isBullet, isTxtHeading } from "./segment.js";
+import type { MappedText } from "./types.js";
+
+// Line filters (DESIGN.md 2.5). Pure: no file access, no output. Lines are
+// 1-based line numbers of the whole file.
+
+// A date: YYYY, M/YYYY or MM/YYYY. A range: a date, then a hyphen, an en dash,
+// an em dash or the word `to`, then a date, `Present` or `Current`.
+const DATE = "(?:(?:0?[1-9]|1[0-2])/)?[0-9]{4}";
+const DATED = new RegExp(
+  `(?<![\\p{L}\\p{N}/])${DATE}(?:[ \\t]*[-\\u2013\\u2014][ \\t]*|[ \\t]+to[ \\t]+)(?:${DATE}|Present|Current)(?![\\p{L}\\p{N}/])`,
+  "iu",
+);
+
+function isAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) >= 0x80) return false;
+  return true;
+}
+
+/** Text as DESIGN.md 4.2 normalises it, and in lower case. */
+function foldText(s: string): string {
+  return (isAscii(s) ? s : normalize(mapped(s)).text).toLowerCase();
+}
+
+function hasDateRange(text: string): boolean {
+  return DATED.test(isAscii(text) ? text : normalize(mapped(text)).text);
+}
+
+interface Head {
+  line: number;
+  depth: number;
+  /** Heading text, normalised and in lower case; filled in when a section selector needs it. */
+  text: string;
+}
+
+function sliceMapped(m: MappedText, a: number, b: number): MappedText {
+  return { text: m.text.slice(a, b), at: m.at.slice(a, b), end: m.end.slice(a, b) };
+}
+
+/** The selectors of a filter. */
+export function selectorsOf(filter: LinesFilter): LineSelector[] {
+  return "only" in filter ? filter.only : filter.skip;
+}
+
+/** The 1-based lines of `region` that any of the selectors selects (DESIGN.md 2.5). */
+export function selectLines(
+  source: string,
+  region: Region,
+  format: Format,
+  selectors: LineSelector[],
+): Set<number> {
+  const out = new Set<number>();
+  if (selectors.length === 0) return out;
+  const text = source.slice(region.start, region.end);
+  const src = splitLines(text);
+  const first = region.firstLine;
+  const lineText = (k: number): string => {
+    const l = src[k] as { start: number; end: number };
+    return text.slice(l.start, l.end);
+  };
+  const nLines = region.lastLine - region.firstLine + 1;
+  const count = Math.max(0, Math.min(nLines, src.length));
+  const wantsDated = selectors.includes("dated");
+  const wantsTop = selectors.includes("top_block");
+  const sections = selectors.flatMap((s) => (typeof s === "object" ? [foldText(s.section)] : []));
+  const needHeadings = wantsTop || sections.length > 0;
+
+  // Headings, in the order they stand.
+  let heads: Head[] = [];
+  let flat: ReturnType<typeof flattenDetailed> | undefined;
+  if (needHeadings || (wantsDated && format === "md")) {
+    if (format === "md") {
+      flat = flattenDetailed(source, region);
+      heads = flat.headings.map((h) => ({ line: h.line, depth: h.depth, text: "" }));
+    } else {
+      for (let k = 0; k < count; k++) {
+        if (isTxtHeading(lineText(k))) heads.push({ line: first + k, depth: 1, text: "" });
+      }
+    }
+  }
+  const lastLine = first + count - 1;
+
+  if (wantsDated) {
+    // Lines of the flattened text, so that markup or an entity inside a date does not hide it.
+    const flatLines = new Map<number, string[]>();
+    if (flat !== undefined) {
+      const m = flat.mapped;
+      let k = 0; // index into src lines
+      for (let i = 0; i < m.text.length; i++) {
+        const a = (m.at[i] as number) - region.start;
+        if (a === (m.end[i] as number) - region.start) continue; // added by the flattening
+        const ch = m.text[i] as string;
+        if (ch === "\n") continue;
+        while (k + 1 < src.length && (src[k + 1] as { start: number }).start <= a) k++;
+        const arr = flatLines.get(k);
+        if (arr === undefined) flatLines.set(k, [ch]);
+        else arr.push(ch);
+      }
+    }
+    for (let k = 0; k < count; k++) {
+      const raw = lineText(k);
+      if (isBullet(raw)) continue;
+      const parts = flatLines.get(k);
+      if (hasDateRange(raw) || (parts !== undefined && hasDateRange(parts.join("")))) out.add(first + k);
+    }
+  }
+
+  const addRange = (a: number, b: number): void => {
+    for (let l = Math.max(a, first); l <= Math.min(b, lastLine); l++) out.add(l);
+  };
+
+  if (wantsTop && count > 0) {
+    let firstNonBlank = -1;
+    for (let k = 0; k < count; k++) {
+      if (lineText(k).trim() !== "") {
+        firstNonBlank = first + k;
+        break;
+      }
+    }
+    if (firstNonBlank !== -1) {
+      const startsHeading = heads.some((h) => h.line === firstNonBlank);
+      if (startsHeading) {
+        const next = heads.find((h) => h.line > firstNonBlank);
+        addRange(firstNonBlank, next === undefined ? lastLine : next.line - 1);
+      } else {
+        const h0 = heads[0];
+        addRange(first, h0 === undefined ? lastLine : h0.line - 1);
+      }
+    }
+  }
+
+  if (sections.length > 0 && heads.length > 0) {
+    // Heading text, flattened and normalised.
+    if (flat !== undefined) {
+      const m = flat.mapped;
+      for (let k = 0; k < heads.length; k++) {
+        const h = (flat.headings[k] as { start: number; end: number });
+        const slice = m.text.slice(h.start, h.end);
+        (heads[k] as Head).text = foldText(isAscii(slice) ? slice : normalize(sliceMapped(m, h.start, h.end)).text);
+      }
+    } else {
+      for (const h of heads) h.text = foldText(lineText(h.line - first).trim());
+    }
+    // End of each section: the line before the next heading of the same or higher level.
+    const endLine = new Array<number>(heads.length);
+    const stack: number[] = [];
+    for (let k = heads.length - 1; k >= 0; k--) {
+      const h = heads[k] as Head;
+      while (stack.length > 0 && (heads[stack[stack.length - 1] as number] as Head).depth > h.depth) stack.pop();
+      const nxt = stack.length > 0 ? (heads[stack[stack.length - 1] as number] as Head) : undefined;
+      endLine[k] = nxt === undefined ? lastLine : nxt.line - 1;
+      stack.push(k);
+    }
+    const wanted = new Set(sections);
+    for (let k = 0; k < heads.length; k++) {
+      const h = heads[k] as Head;
+      if (wanted.has(h.text)) addRange(h.line, endLine[k] as number);
+    }
+  }
+  return out;
+}
+
+/** Does a line pass a rule's `lines:` filter? `selected` is what
+ *  `selectLines` gave for the filter's selectors. No filter passes every line. */
+export function passes(filter: LinesFilter | undefined, line: number, selected: ReadonlySet<number>): boolean {
+  if (filter === undefined) return true;
+  return "only" in filter ? selected.has(line) : !selected.has(line);
+}

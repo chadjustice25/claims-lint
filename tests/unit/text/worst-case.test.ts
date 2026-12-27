@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { selectLines } from "../../../src/text/lines.js";
+import { flatten } from "../../../src/text/markdown.js";
+import { findScope } from "../../../src/text/scope.js";
+import { problems, whole } from "./mdhelp.js";
+
+const LIMIT_MS = 2000;
+
+function timed<T>(f: () => T): { value: T; ms: number } {
+  const t = performance.now();
+  const value = f();
+  return { value, ms: performance.now() - t };
+}
+
+const SELECTORS = ["dated", "top_block", { section: "h" }] as const;
+
+describe("worst cases: none throws, each takes under 2 seconds", () => {
+  const unit = ["[", "*a ", "> ", "&amp;", "<!-- ", "| ", "\\*", "<b>", " "];
+  for (const u of unit) {
+    it(`20,000 characters of ${JSON.stringify(u)}`, () => {
+      const src = u.repeat(Math.ceil(20000 / u.length)).slice(0, 20000);
+      const region = whole(src);
+      const a = timed(() => flatten(src, region));
+      expect(problems(a.value, region)).toEqual([]);
+      expect(a.ms).toBeLessThan(LIMIT_MS);
+      const b = timed(() => selectLines(src, region, "md", [...SELECTORS]));
+      expect(b.ms).toBeLessThan(LIMIT_MS);
+      const c = timed(() => findScope(src, { format: "md", mode: "auto", requireMarkers: false }));
+      expect(c.ms).toBeLessThan(LIMIT_MS);
+      // The same text on separate lines, as a file would hold it.
+      const lines = (u + "\n").repeat(Math.ceil(20000 / (u.length + 1)));
+      const d = timed(() => flatten(lines, whole(lines)));
+      expect(d.ms).toBeLessThan(LIMIT_MS);
+      const e = timed(() => selectLines(lines, whole(lines), "txt", [...SELECTORS]));
+      expect(e.ms).toBeLessThan(LIMIT_MS);
+    });
+  }
+
+  it("5,000 nested quotes", () => {
+    const src = "> ".repeat(5000) + "deep words";
+    const region = whole(src);
+    const a = timed(() => flatten(src, region));
+    expect(a.value.text).toBe("deep words");
+    expect(problems(a.value, region)).toEqual([]);
+    expect(a.ms).toBeLessThan(LIMIT_MS);
+    const nested = ">".repeat(5000) + " x\n" + "> ".repeat(5000) + "y";
+    expect(timed(() => flatten(nested, whole(nested))).ms).toBeLessThan(LIMIT_MS);
+  });
+
+  it("2,000 regions in one file", () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 2000; i++) {
+      parts.push(`quoted ${i}`, "<!-- claims-lint: begin -->", `# Head ${i}`, `Mine ${i} 2019 - 2020.`, "<!-- claims-lint: end -->");
+    }
+    const src = parts.join("\n") + "\n";
+    const t = timed(() => {
+      const r = findScope(src, { format: "md", mode: "auto", requireMarkers: false });
+      if (!r.ok) throw new Error("scope");
+      let chars = 0;
+      let lines = 0;
+      for (const region of r.regions) {
+        chars += flatten(src, region).text.length;
+        lines += selectLines(src, region, "md", [...SELECTORS]).size;
+      }
+      return { n: r.regions.length, chars, lines };
+    });
+    expect(t.value.n).toBe(2000);
+    expect(t.value.lines).toBe(2000 * 2);
+    expect(t.ms).toBeLessThan(LIMIT_MS);
+  });
+
+  it("20,000 headings with a section selector", () => {
+    let src = "";
+    for (let i = 0; i < 20000; i++) src += `${i % 3 === 0 ? "##" : "#"} h${i}\n`;
+    const region = whole(src.slice(0, -1));
+    const t = timed(() => selectLines(src, region, "md", [{ section: "h19999" }, { section: "H0" }]));
+    expect(t.value).toEqual(new Set([1, 20000]));
+    expect(t.ms).toBeLessThan(LIMIT_MS);
+    const txt = timed(() => selectLines(src, region, "txt", [{ section: "# h19999" }]));
+    expect(txt.value).toEqual(new Set([20000]));
+    expect(txt.ms).toBeLessThan(LIMIT_MS);
+  });
+});
+
+describe("text that only looks like the thing", () => {
+  it("claims-lint in ordinary prose, a hash that is not a heading, a date that is not a range, a `<` that opens no tag", () => {
+    const src = "Run claims-lint: begin soon.\n#hashtag and #5\nFounded 2019. See 5/2019.\nIf a<b and 3 < 4 then <3 and <b stay text.\n";
+    expect(findScope(src, { format: "md", mode: "auto", requireMarkers: false })).toEqual({
+      ok: true,
+      used: "whole",
+      regions: [{ start: 0, end: src.length - 1, firstLine: 1, lastLine: 4 }],
+    });
+    const region = whole(src.slice(0, -1));
+    expect(flatten(src, region).text).toBe(src.slice(0, -1).replace("\n#hashtag", "\n#hashtag"));
+    expect(selectLines(src, region, "md", ["dated", { section: "hashtag" }, { section: "5" }])).toEqual(new Set());
+  });
+});
