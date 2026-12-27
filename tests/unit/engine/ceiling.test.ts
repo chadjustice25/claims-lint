@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { at, ceiling, run } from "./rules.js";
+import { checkedOf } from "./pipeline.js";
+import { allowEntry, at, ceiling, run, runChecked } from "./rules.js";
 
 // DESIGN.md 4.10.
 
@@ -127,6 +128,55 @@ describe("T-CEIL-01: the four decision rules", () => {
       'JD-003 9 exceeds ceiling 5 in "9 8 engineers"',
       'JD-003 8 exceeds ceiling 5 in "8 engineers"',
     ]);
+  });
+});
+
+describe("T-CEIL-02: a number phrase cut by a segment boundary", () => {
+  const r = ceiling({ id: "XX-003", nouns: ["engineers"], max: 5, bare: "advisory" });
+  const got = (text: string, newlineIsBoundary: boolean) =>
+    runChecked(r, checkedOf(text, "txt", { newlineIsBoundary })).findings.map((f) => f.reason);
+  it("the part beside the noun is still judged", () => {
+    expect(got("Team: up to\n12 engineers", false)).toEqual(['XX-003 12 exceeds ceiling 5 in "12 engineers"']);
+    for (const lead of ["The team grew to more than", "The team grew from 3 to", "The team is twenty or"]) {
+      expect(got(`${lead}\n12 engineers in one year.`, true), lead).toEqual([
+        'XX-003 12 exceeds ceiling 5 in "12 engineers"',
+      ]);
+    }
+  });
+  it("without a boundary the whole phrase counts", () => {
+    expect(got("The platform team grew to more than\n12 engineers in one year.", false)).toEqual([
+      'XX-003 13+ exceeds ceiling 5 in "more than 12 engineers"',
+    ]);
+  });
+  it("negated bounds: no more than 5 is a bare upper bound, no fewer than 5 is open-ended", () => {
+    expect(run(r, "Led no more than five engineers.").findings.map((f) => [f.severity, f.reason])).toEqual([
+      ["advisory", 'XX-003 upper bound 5 stated without a range in "no more than five engineers"'],
+    ]);
+    expect(run(r, "Led no fewer than five engineers.").findings.map((f) => [f.severity, f.reason])).toEqual([
+      ["error", 'XX-003 5+ exceeds ceiling 5 in "no fewer than five engineers"'],
+    ]);
+    expect(run(r, "Led three to five or more engineers.").findings.map((f) => [f.severity, f.reason])).toEqual([
+      ["error", 'XX-003 5+ exceeds ceiling 5 in "three to five or more engineers"'],
+    ]);
+  });
+  it("a number on a line the filter leaves out is not judged", () => {
+    const t = "We hired 9 engineers.\nWe hired 8 engineers.\nWe hired 7 engineers.";
+    const got2 = run(r, t, "txt", { counts: (line) => line === 2 }).findings.map((f) => f.reason);
+    expect(got2).toEqual(['XX-003 8 exceeds ceiling 5 in "8 engineers"']);
+  });
+  it("a near term inside a permitted phrase is absent", () => {
+    const m = ceiling({
+      id: "XX-003",
+      nouns: ["engineers"],
+      max: 5,
+      near: { terms: ["mentored"], words: 5 },
+      allow: [allowEntry("XX-003-A1", ["was mentored by"])],
+    });
+    expect(run(m, "I was mentored by 9 engineers.").findings).toEqual([]);
+    expect(run(m, "I mentored 9 engineers.").findings).toHaveLength(1);
+  });
+  it("an advisory phrase never swallows an error that overlaps it", () => {
+    expect(run(r, "Led 5 and 12 engineers.").findings.map((f) => f.severity)).toEqual(["advisory", "error"]);
   });
 });
 

@@ -12,6 +12,21 @@ import type { Allowed, Checked, Finding, RuleOptions, RuleResult } from "./types
 
 const numberCache = new WeakMap<Checked, NumberExpr[]>();
 
+/** The number expressions of each segment, read on its own: a phrase that ran on into
+ *  the next segment ("up to" ending a heading) would leave its noun behind. */
+function numbersOf(t: Checked, ix: Index): NumberExpr[] {
+  const hit = numberCache.get(t);
+  if (hit !== undefined) return hit;
+  const out: NumberExpr[] = [];
+  ix.segStart.forEach((a, s) => {
+    for (const n of findNumbers(t.text.slice(a, ix.segEnd[s]))) {
+      out.push({ ...n, start: n.start + a, end: n.end + a });
+    }
+  });
+  numberCache.set(t, out);
+  return out;
+}
+
 /** A number as a plain decimal string, never in exponent form. */
 export function decimalString(n: number): string {
   const s = String(n);
@@ -88,11 +103,6 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
     occurrences([n], mode, text).filter((o) => !allow.any(o)),
   );
   const nouns = occurrences(rule.nouns, mode, text);
-  let numbers = numberCache.get(t);
-  if (numbers === undefined) {
-    numbers = findNumbers(text);
-    numberCache.set(t, numbers);
-  }
 
   const firstNounFrom = (pos: number): number => {
     let lo = 0;
@@ -124,10 +134,9 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
 
   const findings: Finding[] = [];
   const allowedAt = new Map<number, Allowed>();
-  for (const n of numbers) {
+  for (const n of numbersOf(t, ix)) {
     if (!opts.counts(t.lineOf(n.start))) continue;
     const seg = segOf(ix, n.start);
-    if (seg === -1) continue;
     let classes: number[] = [-1];
     if (rule.near !== undefined) {
       classes = nearHits(lists, n, ix, text, t.words, rule.near.words, () => false).map((h) => h.term);
@@ -155,7 +164,7 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
       }
     }
   }
-  // Two findings of one rule never share a number, so none is dropped as a duplicate.
+  // Each finding is about its own number, so none is dropped as a duplicate (DESIGN.md 4.12).
   findings.sort((a, b) => a.start - b.start);
   return { findings, allowed: resolveOverlaps([...allowedAt.values()]) };
 }

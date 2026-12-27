@@ -230,3 +230,24 @@ describe("T-ALLOW-06: against narrows an exception to the neighbour that made it
     });
   });
 });
+
+describe("T-ALLOW-04: permitted phrases inside and over each other", () => {
+  it("a short permitted phrase inside a longer one does not end the longer one's cover", () => {
+    const r = forbid({
+      terms: ["expert"],
+      allow: [allowEntry("XX-001-A1", ["reviewed by an outside expert", "by an"])],
+    });
+    expect(run(r, "It was reviewed by an outside expert.")).toEqual({
+      findings: [],
+      allowed: [{ ...at("It was reviewed by an outside expert.", "expert"), rule: "XX-001", allow: "XX-001-A1" }],
+    });
+  });
+  it("overlapping permitted terms are counted once, as the longer", () => {
+    const t = "A world class team player award.";
+    const r = forbid({
+      terms: ["world class", "world class team"],
+      allow: [allowEntry("XX-001-A1", ["world class team player award"])],
+    });
+    expect(run(r, t).allowed).toEqual([{ ...at(t, "world class team"), rule: "XX-001", allow: "XX-001-A1" }]);
+  });
+});

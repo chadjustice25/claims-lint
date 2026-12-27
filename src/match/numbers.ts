@@ -316,6 +316,16 @@ export function findNumbers(text: string): NumberExpr[] {
   const larger = (a: string, b: string): string => (compareDecimal(a, b) >= 0 ? a : b);
   const endOf = (k: number, n: number): number => (toks[k + n - 1] as Tok).e;
 
+  /** What makes the number that ends with token `last` open-ended: `+`, or the words `or more`. */
+  const tail = (last: number): { n: number; end: number; open: boolean } => {
+    const end = (toks[last] as Tok).e;
+    if (text[end] === "+") return { n: 0, end: end + 1, open: true };
+    if (next(last + 1, "or") && next(last + 2, "more")) {
+      return { n: 2, end: (toks[last + 2] as Tok).e, open: true };
+    }
+    return { n: 0, end, open: false };
+  };
+
   /** A number, a range or an open-ended number, starting at token k. */
   const expr = (k: number): Expr | undefined => {
     const a = atom(k);
@@ -336,21 +346,11 @@ export function findNumbers(text: string): NumberExpr[] {
       if (bk >= 0) b = atom(bk);
     }
     if (b !== undefined) {
-      let end = endOf(bk, b.n);
-      let open = false;
-      if (text[end] === "+") {
-        open = true;
-        end++;
-      }
-      return { n: bk + b.n - k, end, v: larger(a.v, b.v), range: true, open, plain: false };
+      const e = tail(bk + b.n - 1);
+      return { n: bk + b.n + e.n - k, end: e.end, v: larger(a.v, b.v), range: true, open: e.open, plain: false };
     }
-    // `A or more`.
-    if (nx !== undefined && word(nk, "or") !== undefined && ws(aEnd, nx.s) && next(nk + 1, "more")) {
-      const m = toks[nk + 1] as Tok;
-      return { n: nk + 2 - k, end: m.e, v: a.v, range: false, open: true, plain: false };
-    }
-    if (text[aEnd] === "+") return { n: a.n, end: aEnd + 1, v: a.v, range: false, open: true, plain: false };
-    return { n: a.n, end: aEnd, v: a.v, range: false, open: false, plain: true };
+    const e = tail(nk - 1);
+    return { n: a.n + e.n, end: e.end, v: a.v, range: false, open: e.open, plain: !e.open };
   };
 
   const emit = (k: number, n: number, end: number, v: string, range: boolean, open: boolean): number => {
@@ -367,6 +367,12 @@ export function findNumbers(text: string): NumberExpr[] {
         return { n: 1, kind: "more" };
       case "more":
         return next(k + 1, "than") ? { n: 2, kind: "more" } : undefined;
+      case "no":
+      case "not":
+        // `no more than 5` is a bound from above, `no fewer than 5` one from below.
+        if (!next(k + 2, "than")) return undefined;
+        if (next(k + 1, "more")) return { n: 3, kind: "upto" };
+        return next(k + 1, "fewer") || next(k + 1, "less") ? { n: 3, kind: "least" } : undefined;
       case "at":
         return next(k + 1, "least") ? { n: 2, kind: "least" } : undefined;
       case "upwards":
@@ -398,13 +404,8 @@ export function findNumbers(text: string): NumberExpr[] {
             const bt = toks[m + 1];
             const b = bt !== undefined && ws((toks[m] as Tok).e, bt.s) ? atom(m + 1) : undefined;
             if (b !== undefined) {
-              let end = endOf(m + 1, b.n);
-              let open = false;
-              if (text[end] === "+") {
-                open = true;
-                end++;
-              }
-              k = emit(k, m + 1 + b.n - k, end, larger(a.v, b.v), true, open);
+              const e = tail(m + b.n);
+              k = emit(k, m + 1 + b.n + e.n - k, e.end, larger(a.v, b.v), true, e.open);
               continue;
             }
           }

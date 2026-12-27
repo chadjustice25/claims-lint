@@ -112,6 +112,7 @@ describe("T-NUM: ranges", () => {
     ["05/2019 - 5 engineers", [["05", "05", false, false], ["2019", "2019", false, false], ["5", "5", false, false]]],
     ["3 - 5", [["3", "3", false, false], ["5", "5", false, false]]],
     ["3 -5", [["3", "3", false, false], ["5", "5", false, false]]],
+    ["3- 5", [["3", "3", false, false], ["5", "5", false, false]]],
     ["3 to", one("3", "3")],
     ["3 to x", one("3", "3")],
     ["3 to\n\n5", [["3", "3", false, false], ["5", "5", false, false]]],
@@ -158,6 +159,26 @@ describe("T-NUM: open-ended and up-to", () => {
     ["up", []],
     ["as many as", []],
     ["at least", []],
+  ]);
+});
+
+describe("T-NUM: negated bounds, and a range with `or more`", () => {
+  table([
+    ["no more than 5", one("no more than 5", "5")],
+    ["not more than a dozen", one("not more than a dozen", "12")],
+    ["No fewer than five", one("No fewer than five", "5", false, true)],
+    ["no less than 99.9", one("no less than 99.9", "99.9", false, true)],
+    ["not less than\n5", one("not less than\n5", "5", false, true)],
+    ["no more than 3 to 5", one("3 to 5", "5", true)],
+    ["no, more than 5", one("more than 5", "6", false, true)],
+    ["no more 5", one("5", "5")],
+    ["fewer than 5", one("5", "5")],
+    ["three to five or more", one("three to five or more", "5", true, true)],
+    ["3-5 or more", one("3-5 or more", "5", true, true)],
+    ["from 3 to 5 or more", one("from 3 to 5 or more", "5", true, true)],
+    ["between 3 and 5 or more", one("between 3 and 5 or more", "5", true, true)],
+    ["3 to 5 or 9", [["3 to 5", "5", true, false], ["9", "9", false, false]]],
+    ["3 to 5, or more", one("3 to 5", "5", true)],
   ]);
 });
 
