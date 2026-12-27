@@ -65,6 +65,13 @@ describe("worst cases: none throws, each takes under 2 seconds", () => {
     expect(c.ms).toBeLessThan(LIMIT_MS);
   });
 
+  it("T-MD-03: 14,000 superscripts in one paragraph", () => {
+    const sup = "a<sup>2</sup> ".repeat(14000);
+    const t = timed(() => flatten(sup, whole(sup)));
+    expect(t.value.text.startsWith("a\u00b2 a\u00b2")).toBe(true);
+    expect(t.ms).toBeLessThan(LIMIT_MS);
+  });
+
   it("T-MD-04: 40,000 comment openings, with one --> at the end and with none", () => {
     const open = "<div>\n<!--\n\n".repeat(40000);
     const closed = timed(() => flatten(open + "-->\nvisible", whole(open + "-->\nvisible")));

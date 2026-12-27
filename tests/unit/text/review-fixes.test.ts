@@ -178,8 +178,10 @@ describe("T-MD-07 (A-F17): a tab in code leaves the column at the text", () => {
 });
 
 describe("T-NORM-05 (A-F18): an image description that holds a link keeps its columns", () => {
-  it("puts the text of the description at its own column, and the address at the address", () => {
-    expect(at(run("![[.](world-class)world-class](x)"))).toEqual(["JD-001 1:7", "JD-001 1:19"]);
+  it("puts the text of the description at its own column, and leaves out the address, which nobody sees", () => {
+    expect(at(run("![[.](world-class)world-class](x)"))).toEqual(["JD-001 1:19"]);
+    // An image in a description, and a link after the image: only the link's address is checked.
+    expect(aparts(seen("![a ![b](c \"d\") e](f \"g\") [h](i)"))).toEqual(["g", "i"]);
     const s = seen("![[.](world-class)world-class](x)");
     expect(s.mapped.text.startsWith(".world-class")).toBe(true);
     expect(s.mapped.at[1]).toBe(18);
@@ -464,16 +466,27 @@ describe("T-NSZ-05 (A-F21): a region without a word is ERROR", () => {
   });
 });
 
-describe("T-NSZ-19 (A-F25): a quotation nested more than 100 deep is ERROR before anything is parsed", () => {
+describe("T-NSZ-19 (A-F25): a quotation or list nested more than 100 deep is ERROR before anything is parsed", () => {
+  it("counts list markers too, in any mixture, but not a line of dashes or asterisks", () => {
+    for (const m of ["- ", "+ ", "* ", "1. ", "12) ", "-\t"]) {
+      expect(scope(m.repeat(101) + "x")).toMatchObject({ code: "NSZ-19", line: 1 });
+      expect(scope(m.repeat(100) + "x")).toMatchObject({ ok: true });
+    }
+    expect(scope("> - ".repeat(50) + "1. x")).toMatchObject({ code: "NSZ-19" });
+    expect(scope("- * ".repeat(60))).toMatchObject({ code: "NSZ-19" });
+    for (const rule of ["- ".repeat(300), "* ".repeat(300), "-".repeat(300), "*".repeat(300) + "x", "-".repeat(300) + "x"]) {
+      expect(scope("a\n\n" + rule)).toMatchObject({ ok: true });
+    }
+  });
   const scope = (s: string, format: Format = "md", mode: ScopeMode = "auto") => findScope(s, { format, mode, requireMarkers: false });
   it("is ERROR for more than 100 > at the start of a line, with or without spaces and tabs", () => {
-    const detail = "quotations nested more than 100 deep";
+    const detail = "quotations or lists nested more than 100 deep";
     expect(scope(">".repeat(101) + " x")).toEqual({ ok: false, code: "NSZ-19", line: 1, detail });
     expect(scope("a\n" + "> ".repeat(101) + "x")).toEqual({ ok: false, code: "NSZ-19", line: 2, detail });
     expect(scope("a\n\n" + ">\t".repeat(101))).toMatchObject({ code: "NSZ-19", line: 3 });
     expect(scope("  " + ">".repeat(101))).toMatchObject({ code: "NSZ-19" });
     expect(scope(">".repeat(101) + "\n" + ">".repeat(150), "md", "whole")).toMatchObject({ code: "NSZ-19", line: 1 });
-    expect(run(">".repeat(101) + " x").errors).toEqual(['"t.md":1: quotations nested more than 100 deep']);
+    expect(run(">".repeat(101) + " x").errors).toEqual(['"t.md":1: quotations or lists nested more than 100 deep']);
   });
   it("holds wherever the line stands: in front matter, in code, outside a marked region", () => {
     const deep = ">".repeat(101);
@@ -486,5 +499,46 @@ describe("T-NSZ-19 (A-F25): a quotation nested more than 100 deep is ERROR befor
     expect(scope("a " + ">".repeat(500))).toMatchObject({ ok: true });
     expect(scope(">".repeat(500), "txt")).toMatchObject({ ok: true });
     expect(scope("> ".repeat(60) + ">".repeat(41))).toMatchObject({ code: "NSZ-19" });
+  });
+});
+
+describe("found by breaking the code on purpose, after the review", () => {
+  it("T-LINES-04 (A-F8): a heading inside a comment starts no section", () => {
+    const src = "<div><!--\n\n# Jane Doe\n\n--></div>\n\nworld-class";
+    expect(at(run(src, "md", { rules: IN_JANE_DOE }), "JD-001")).toEqual([]);
+    expect(seen(src).headings).toEqual([]);
+    expect(at(run(src.replace("<!--", "").replace("-->", ""), "md", { rules: IN_JANE_DOE }), "JD-001")).toEqual(["JD-001 7:1"]);
+  });
+  it("T-MD-02 (A-F1): blocks stand in source order, an image in a link after the link", () => {
+    expect(aparts(seen('[![a](i "T")](u) [b](v)'))).toEqual(["u", "T", "v"]);
+  });
+  it("T-MD-02 (A-F1): a block that normalises to nothing is no block", () => {
+    expect(seen('[https://e.com](https://e.com "\u200b") b').apart).toEqual([]);
+  });
+  it("T-MD-02 (A-F16): the title of a link to its own text keeps its own column", () => {
+    const r = seen('[https://e.com](https://e.com "e")');
+    expect(aparts(r)).toEqual(["e"]);
+    expect(r.mapped.at[(r.apart[0] as { start: number }).start]).toBe(31);
+  });
+  it("T-MD-04 (A-F24): a number label is dropped at the start of a line only", () => {
+    expect(seen("[^1]: one two\n[^2]: three four").mapped.text).toBe(": one two\n: three four");
+    expect(seen("a **b**[^1]: c").mapped.text).toBe("a b\u00b9: c");
+  });
+  it("T-NORM-09 (N-1): a hidden character in the cluster of a note mark makes no difference", () => {
+    expect(normalize(mapped("world-class\u0600\u00b2")).text).toBe("world-class\u00b2");
+  });
+  it("T-NORM-05 (A-F19): a hidden character after a changed letter keeps its own place", () => {
+    const m = normalize(mapped("\uff57\u200dx"));
+    expect(m.text).toBe("wx");
+    expect(m.end).toEqual([1, 3]);
+  });
+  it("T-LINES-02 (A-F3): a date in a link's address does not make its line dated", () => {
+    const src = "world-class [x](https://e.com?d=2019-2023)";
+    expect(at(run(src, "md", { rules: SKIP_DATED }), "JD-001")).toEqual(["JD-001 1:1"]);
+    expect(at(run("world-class [2019-2023](x)", "md", { rules: SKIP_DATED }), "JD-001")).toEqual([]);
+  });
+  it("T-LINES-05 (A-F4): a hidden character on the first line is not the start of the top block", () => {
+    const src = "\u200b\n# Jane\nworld-class\n# Next\nworld-class";
+    expect(at(run(src, "md", { rules: filtered("JD-001", { only: ["top_block"] }) }), "JD-001")).toEqual(["JD-001 3:1"]);
   });
 });

@@ -736,12 +736,17 @@ export function flattenDetailed(source: string, region: Region): Flattened {
   type Task = MNode | (() => void);
   const stack: Task[] = [root];
   const pushKids = (n: MNode): void => {
-    let kids = n.type === "image" || n.type === "imageReference" ? n.altChildren : n.children;
-    if (kids === undefined) return;
+    const given = n.type === "image" || n.type === "imageReference" ? n.altChildren : n.children;
+    if (given === undefined) return;
     // <sup>2</sup> as three nodes: one note mark.
-    for (let k = 0; k + 2 < kids.length; k++) {
-      const [x, y, z] = [kids[k], kids[k + 1], kids[k + 2]] as [MNode, MNode, MNode];
+    const kids: MNode[] = [];
+    for (let k = 0; k < given.length; k++) {
+      const x = given[k] as MNode;
+      const y = given[k + 1];
+      const z = given[k + 2];
       if (
+        y !== undefined &&
+        z !== undefined &&
         x.type === "html" &&
         /^<sup(?:[ \t\r\n][^>]*)?>$/i.test(x.value ?? "") &&
         y.type === "text" &&
@@ -749,20 +754,24 @@ export function flattenDetailed(source: string, region: Region): Flattened {
         z.type === "html" &&
         /^<\/sup[ \t\r\n]*>$/i.test(z.value ?? "")
       ) {
-        const note: MNode = {
+        kids.push({
           type: "note",
           value: superscript(y.value as string),
           position: { start: { line: 1, offset: posOf(x)[0] }, end: { line: 1, offset: posOf(z)[1] } },
-        };
-        kids = [...kids.slice(0, k), note, ...kids.slice(k + 3)];
-      }
+        });
+        k += 2;
+      } else kids.push(x);
     }
     if (BLOCK_PARENTS.has(n.type)) for (const k of kids) if (k.type === "html") blockHtml.add(k);
     if (n.type === "paragraph" && kids[0] !== undefined) kids[0].lead = true;
     for (let k = kids.length - 1; k >= 0; k--) stack.push(kids[k] as MNode);
   };
 
+  // Inside an image's description, only the text of a link reaches a reader.
+  let inImage = 0;
+
   const finishLink = (node: MNode, startIdx: number): void => {
+    if (inImage > 0) return;
     const [ns, ne] = posOf(node);
     const url = node.url ?? "";
     const title = node.title ?? "";
@@ -789,6 +798,8 @@ export function flattenDetailed(source: string, region: Region): Flattened {
   };
 
   const finishImage = (node: MNode, startIdx: number): void => {
+    inImage--;
+    if (inImage > 0) return;
     const title = node.title ?? "";
     if (node.type !== "image" || title === "" || node.titleAt === undefined) return;
     const blk = new Builder(region.start, comments);
@@ -883,6 +894,7 @@ export function flattenDetailed(source: string, region: Region): Flattened {
       case "image":
       case "imageReference": {
         const startIdx = b.position();
+        inImage++;
         stack.push(() => finishImage(node, startIdx));
         if (node.altChildren !== undefined) pushKids(node);
         else align(b, T, node.alt ?? "", Math.min(ns + 2, ne), ne, TEXT_OPTS);

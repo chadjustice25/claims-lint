@@ -49,8 +49,8 @@ export function splitLines(text: string): SourceLine[] {
 const D_ALONE = "marker must be alone on its line";
 const D_UNKNOWN = 'unknown marker; expected "claims-lint: begin" or "claims-lint: end"';
 const D_IN_CODE = "marker inside a code block";
-const D_DEEP = "quotations nested more than 100 deep";
-const MAX_QUOTE_DEPTH = 100;
+const D_DEEP = "quotations or lists nested more than 100 deep";
+const MAX_DEPTH = 100;
 
 const MARKER_BODY = /^[ \t]*claims-lint[ \t]*:[ \t]*(begin|end)[ \t]*$/;
 const MARKER_LIKE = /^[ \t]*claims-lint/i;
@@ -87,15 +87,16 @@ function isBlank(s: string): boolean {
   return BESIDE_MARKER.test(s);
 }
 
-/** Does the line start with more than 100 `>`, with any spaces or tabs between them (NSZ-19)? */
+// One marker that opens a quotation or a list item, with the spaces or tabs before it.
+const BLOCK_MARKER = /[ \t]*(?:>|(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]))/y;
+const THEMATIC_BREAK = /^[ \t]*(?:-[ \t]*)+$|^[ \t]*(?:\*[ \t]*)+$/;
+
+/** Does the line start with more than 100 markers of quotations or lists, in any mixture (NSZ-19)?
+ *  A line of dashes or asterisks alone is a thematic break, which nests nothing. */
 function nestsTooDeep(line: string): boolean {
   let n = 0;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === ">") {
-      if (++n > MAX_QUOTE_DEPTH) return true;
-    } else if (c !== " " && c !== "\t") break;
-  }
+  BLOCK_MARKER.lastIndex = 0;
+  while (BLOCK_MARKER.test(line)) if (++n > MAX_DEPTH) return !THEMATIC_BREAK.test(line);
   return false;
 }
 
@@ -113,7 +114,7 @@ export function findScope(
     return source.slice(l.start, l.end);
   };
 
-  // Before anything is parsed: a quotation nested so deep that the parser would need minutes.
+  // Before anything is parsed: quotations or lists nested so deep that the parser would need minutes.
   if (isMd) {
     for (let k = 0; k < lines.length; k++) {
       if (nestsTooDeep(text(k))) return { ok: false, code: "NSZ-19", line: k + 1, detail: D_DEEP };

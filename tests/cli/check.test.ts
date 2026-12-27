@@ -817,7 +817,7 @@ describe("T-MD-02 (A-F1), T-NSZ-05 (A-F21), T-NSZ-19 (A-F25): the review's own c
     const r = md(">".repeat(199989) + "world-class\n");
     expect(Date.now() - t0).toBeLessThan(5000);
     expect(r.code).toBe(3);
-    expect(r.last).toBe('ERROR claims-lint: "-":1: quotations nested more than 100 deep');
+    expect(r.last).toBe('ERROR claims-lint: "-":1: quotations or lists nested more than 100 deep');
     const ok = md(">".repeat(100) + " world-class\n");
     expect(ok.code).toBe(1);
     expect(ok.lines).toContain('-:1:102: error JD-001 forbidden term "world-class"');
