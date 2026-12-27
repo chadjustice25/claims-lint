@@ -1,12 +1,11 @@
 import type { Format, LineSelector, LinesFilter } from "../rules/schema.js";
-import { flattenDetailed } from "./markdown.js";
-import type { Flattened } from "./markdown.js";
 import { MONTH } from "./months.js";
 import { mapped, normalize } from "./normalize.js";
+import { regionText } from "./region.js";
+import type { RegionText } from "./region.js";
 import type { Region } from "./scope.js";
 import { splitLines } from "./scope.js";
 import { isBullet, isTxtHeading } from "./segment.js";
-import type { MappedText } from "./types.js";
 
 // Line filters (DESIGN.md 2.5). Pure: no file access, no output. Lines are
 // 1-based line numbers of the whole file.
@@ -27,13 +26,18 @@ function isAscii(s: string): boolean {
   return true;
 }
 
+/** Text as DESIGN.md 4.2 normalises it. */
+function norm(s: string): string {
+  return isAscii(s) ? s : normalize(mapped(s)).text;
+}
+
 /** Text as DESIGN.md 4.2 normalises it, and in lower case. */
 function foldText(s: string): string {
-  return (isAscii(s) ? s : normalize(mapped(s)).text).toLowerCase();
+  return norm(s).toLowerCase();
 }
 
 function hasDateRange(text: string): boolean {
-  return DATED.test(isAscii(text) ? text : normalize(mapped(text)).text);
+  return DATED.test(text);
 }
 
 interface Head {
@@ -43,25 +47,24 @@ interface Head {
   text: string;
 }
 
-function sliceMapped(m: MappedText, a: number, b: number): MappedText {
-  return { text: m.text.slice(a, b), at: m.at.slice(a, b), end: m.end.slice(a, b) };
-}
-
 /** The selectors of a filter. */
 export function selectorsOf(filter: LinesFilter): LineSelector[] {
   return "only" in filter ? filter.only : filter.skip;
 }
 
 /** The 1-based lines of `region` that any of the selectors selects (DESIGN.md 2.5).
- *  `given` is the region's `flattenDetailed`, when the caller has it: parsing Markdown is slow.
+ *  `given` is the region's `regionText`, when the caller has it: parsing Markdown is slow.
  *  `skipping` says that the lines will be left out, not checked. A top block that no heading
- *  ends could be the whole text, so then it selects nothing: every line stays checked. */
+ *  ends could be the whole text, so then it selects nothing: every line stays checked.
+ *
+ *  Whether a line is blank, a bullet or (in `.txt`) a heading is decided on its normalised text,
+ *  and a date counts when a reader sees it: in `.md` the flattened text, each block of it apart. */
 export function selectLines(
   source: string,
   region: Region,
   format: Format,
   selectors: LineSelector[],
-  given?: Flattened,
+  given?: RegionText,
   skipping = false,
 ): Set<number> {
   const out = new Set<number>();
@@ -69,9 +72,16 @@ export function selectLines(
   const text = source.slice(region.start, region.end);
   const src = splitLines(text);
   const first = region.firstLine;
+  const rawLines: (string | undefined)[] = new Array<string | undefined>(src.length);
+  /** The normalised text of source line k. */
   const lineText = (k: number): string => {
-    const l = src[k] as { start: number; end: number };
-    return text.slice(l.start, l.end);
+    let t = rawLines[k];
+    if (t === undefined) {
+      const l = src[k] as { start: number; end: number };
+      t = norm(text.slice(l.start, l.end));
+      rawLines[k] = t;
+    }
+    return t;
   };
   const nLines = region.lastLine - region.firstLine + 1;
   const count = Math.max(0, Math.min(nLines, src.length));
@@ -82,10 +92,10 @@ export function selectLines(
 
   // Headings, in the order they stand.
   let heads: Head[] = [];
-  let flat: Flattened | undefined;
+  let flat: RegionText | undefined;
   if (needHeadings || (wantsDated && format === "md")) {
     if (format === "md") {
-      flat = given ?? flattenDetailed(source, region);
+      flat = given ?? regionText(source, region, format);
       heads = flat.headings.map((h) => ({ line: h.line, depth: h.depth, text: "" }));
     } else {
       for (let k = 0; k < count; k++) {
@@ -96,27 +106,35 @@ export function selectLines(
   const lastLine = first + count - 1;
 
   if (wantsDated) {
-    // Lines of the flattened text, so that markup or an entity inside a date does not hide it.
-    const flatLines = new Map<number, string[]>();
+    // The text of each source line as a reader sees it. A block, a table cell, a character that
+    // the flattening added stand apart, so that a range does not run from one into the next.
+    // The addresses of links are not text a reader sees.
+    const seen = new Map<number, string[]>();
     if (flat !== undefined) {
       const m = flat.mapped;
+      const apart = flat.apart;
+      let ap = 0;
       let k = 0; // index into src lines
       for (let i = 0; i < m.text.length; i++) {
+        while (ap < apart.length && (apart[ap] as { end: number }).end <= i) ap++;
+        if (ap < apart.length && (apart[ap] as { start: number }).start <= i) continue;
         const a = (m.at[i] as number) - region.start;
-        if (a === (m.end[i] as number) - region.start) continue; // added by the flattening
+        const e = (m.end[i] as number) - region.start;
         const ch = m.text[i] as string;
-        if (ch === "\n") continue;
+        if (ch === "\n" && text.slice(a, e).includes("\n")) continue; // a line break of the source
         while (k + 1 < src.length && (src[k + 1] as { start: number }).start <= a) k++;
-        const arr = flatLines.get(k);
-        if (arr === undefined) flatLines.set(k, [ch]);
+        const arr = seen.get(k);
+        if (arr === undefined) seen.set(k, [ch]);
         else arr.push(ch);
       }
     }
     for (let k = 0; k < count; k++) {
       const raw = lineText(k);
       if (isBullet(raw)) continue;
-      const parts = flatLines.get(k);
-      if (hasDateRange(raw) || (parts !== undefined && hasDateRange(parts.join("")))) out.add(first + k);
+      if (format === "md") {
+        const parts = seen.get(k);
+        if (parts !== undefined && hasDateRange(parts.join(""))) out.add(first + k);
+      } else if (hasDateRange(raw)) out.add(first + k);
     }
   }
 
@@ -151,9 +169,8 @@ export function selectLines(
     if (flat !== undefined) {
       const m = flat.mapped;
       for (let k = 0; k < heads.length; k++) {
-        const h = (flat.headings[k] as { start: number; end: number });
-        const slice = m.text.slice(h.start, h.end);
-        (heads[k] as Head).text = foldText(isAscii(slice) ? slice : normalize(sliceMapped(m, h.start, h.end)).text);
+        const h = flat.headings[k] as { start: number; end: number };
+        (heads[k] as Head).text = foldText(m.text.slice(h.start, h.end));
       }
     } else {
       for (const h of heads) h.text = foldText(lineText(h.line - first).trim());

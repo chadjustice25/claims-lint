@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { flatten } from "../../../src/text/markdown.js";
-import { mapped, normalize } from "../../../src/text/normalize.js";
+import { flatten, flattenDetailed } from "../../../src/text/markdown.js";
+import { isNoteMark, mapped, normalize } from "../../../src/text/normalize.js";
+import { regionText } from "../../../src/text/region.js";
 import { problems } from "./mdhelp.js";
 
 function mulberry32(seed: number): () => number {
@@ -24,6 +25,7 @@ const PIECES = [
   "\n\n| h1 | h two |\n|---|---|\n| c \\| d | e &amp; f |\n\n", "| ", " |",
   "> ", "> > ", ">\n", "- ", "1. ", "   ", "\t", "    ", "\n- item\n  cont\n",
   "`code`", "``a`b``", "\n```js\ncode line\n  more\n```\n", "\n~~~\ntilde\n~~~\n", "\n\n    indented code\n\n",
+  "[w](x \"T\")-class", "![a [l](u) b](i \"IT\")", "[**f**](f)", "[^1]", "\n\n[^1]: **fn** text\n\n", "<sup>2</sup>", "<sup>TM</sup>", "²", "™", "<!--\n\n", "-->", "&#00099", "&amp",
   "<b>", "</b>", "<i class=\"q\">", "<!-- c -->", "<!--\nmulti\n-->", "<div>\n", "</div>\n", "\n<p>block &amp; text</p>\n", "<", "<3", "<!-- open",
   "# ", "\n# Head\n", "\nSetext\n===\n", "\n---\n", "#", "=", "-", "!", "[", "]", "(", ")", "é", "日本", "\u00a0",
 ];
@@ -45,19 +47,24 @@ describe("flatten: property test with a fixed seed", () => {
       // The document stands inside a larger file, so offsets are not the document's own.
       const src = "pre\n" + d + "\npost";
       const region = { start: 4, end: 4 + d.length, firstLine: 2, lastLine: 2 + d.split("\n").length - 1 };
-      const m = flatten(src, region);
-      const p = problems(m, region);
+      const f = flattenDetailed(src, region);
+      const m = f.mapped;
+      const p = problems(m, region, f.apart);
       for (let i = 0; i < m.text.length && p.length === 0; i++) {
         const ch = m.text[i] as string;
         if (!/[\p{L}\p{N}]/u.test(ch)) continue;
         const a = m.at[i] as number;
         const piece = src.slice(a, m.end[i] as number);
         if (piece.length > 1 && piece[0] === "&") continue; // from an entity
+        if (isNoteMark(ch)) continue; // from <sup>2</sup> or [^1]
         if (src[a] !== ch) p.push(`letter ${JSON.stringify(ch)} at ${i} came from ${JSON.stringify(src[a])}`);
       }
       // The result is the input of normalisation: that must accept empty ranges.
       const n = normalize(m);
       if (n.at.length !== n.text.length) p.push("normalised map length");
+      // The same promises hold for what the rules see: the sentences and each block of `apart`.
+      const rt = regionText(src, region, "md");
+      for (const q of problems(rt.mapped, region, rt.apart)) p.push(`normalised: ${q}`);
       if (p.length > 0) bad.push(`${JSON.stringify(d)}: ${p[0]}`);
       if (bad.length >= 5) break;
     }

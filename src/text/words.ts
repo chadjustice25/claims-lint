@@ -2,11 +2,13 @@ import type { Span } from "./types.js";
 
 // Words and distance (DESIGN.md 4.7). Pure: no file access, no output.
 
-// Letters, marks, numbers, and one of # + . ' _ / -
-const WORD_RUN = /[\p{L}\p{M}\p{N}#+.'_/-]+/gu;
+// A letter, a decimal digit (Category Nd) or one of # + . ' _ / -, each with the marks that
+// follow it. A mark belongs to the character before it and never starts a word, so an emoji
+// with a variation selector adds none. A note mark or `½` is no digit.
+const WORD_RUN = /(?:[\p{L}\p{Nd}#+.'_/-]\p{M}*)+/gu;
 const TRIM = new Set([".", "'", "-", "/"]);
 
-/** Every word of the text, in order. A word is a maximal run of letters, digits
+/** Every word of the text, in order. A word is a maximal run of letters, decimal digits
  *  or `# + . ' _ / -`, with leading and trailing `. ' - /` trimmed. A run that
  *  trims to nothing is not a word. */
 export function words(text: string): Span[] {

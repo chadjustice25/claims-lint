@@ -4,12 +4,10 @@ import type { Format, Rule, RulesFile } from "../../../src/rules/schema.js";
 import { runRule } from "../../../src/engine/run.js";
 import type { Checked, RuleResult } from "../../../src/engine/types.js";
 import { selectLines, selectorsOf, passes } from "../../../src/text/lines.js";
-import { flatten } from "../../../src/text/markdown.js";
-import { mapped, normalize } from "../../../src/text/normalize.js";
+import { regionText } from "../../../src/text/region.js";
 import { paragraphs } from "../../../src/text/segment.js";
 import { findScope, splitLines } from "../../../src/text/scope.js";
 import type { Region } from "../../../src/text/scope.js";
-import type { MappedText } from "../../../src/text/types.js";
 import { words } from "../../../src/text/words.js";
 
 // The pipeline of DESIGN.md 6.1 steps 1 to 4 for one text, built from the
@@ -23,10 +21,6 @@ export interface Piece {
 export interface PipelineOptions {
   newlineIsBoundary?: boolean;
   abbreviations?: string[];
-}
-
-function slice(m: MappedText, a: number, b: number): MappedText {
-  return { text: m.text.slice(a, b), at: m.at.slice(a, b), end: m.end.slice(a, b) };
 }
 
 export function pieces(source: string, format: Format, o: PipelineOptions = {}): Piece[] {
@@ -45,10 +39,9 @@ export function pieces(source: string, format: Format, o: PipelineOptions = {}):
     return Math.max(1, lo);
   };
   const out: Piece[] = [];
-  const all = format === "txt" ? mapped(source) : undefined;
   for (const region of sc.regions) {
-    const m = all !== undefined ? slice(all, region.start, region.end) : flatten(source, region);
-    const t = normalize(m);
+    const rt = regionText(source, region, format);
+    const t = rt.mapped;
     const paras = paragraphs(t, {
       format,
       newlineIsBoundary: o.newlineIsBoundary ?? false,
@@ -60,6 +53,7 @@ export function pieces(source: string, format: Format, o: PipelineOptions = {}):
         text: t.text,
         paragraphs: paras,
         words: words(t.text),
+        ...(rt.apart.length > 0 ? { apart: rt.apart } : {}),
         lineOf: (i: number) => lineAt(t.at[i] as number),
       },
     });

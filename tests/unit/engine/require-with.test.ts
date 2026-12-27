@@ -207,3 +207,9 @@ describe("T-REQ-05: a term outside the window fails (T-ADV-07)", () => {
     expect(r.findings.map((f) => f.start)).toEqual([0]);
   });
 });
+
+describe("require_with and a link's address", () => {
+  // The address of a link stands apart from its sentence (DESIGN.md 4.3): `Checked.apart` says where.
+  // The engine does not use it yet.
+  it.todo("023: a `with` term in a link's address counts only in the window of that link, never in a sentence beside it");
+});

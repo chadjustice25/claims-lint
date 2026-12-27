@@ -23,7 +23,7 @@ export type ScopeResult =
       frontMatter?: { firstLine: number; lastLine: number };
     }
   | { ok: false; code: "NSZ-06" }
-  | { ok: false; code: "NSZ-11"; line: number; detail: string };
+  | { ok: false; code: "NSZ-11" | "NSZ-19"; line: number; detail: string };
 
 export interface SourceLine {
   /** Offset of the first character. */
@@ -49,6 +49,8 @@ export function splitLines(text: string): SourceLine[] {
 const D_ALONE = "marker must be alone on its line";
 const D_UNKNOWN = 'unknown marker; expected "claims-lint: begin" or "claims-lint: end"';
 const D_IN_CODE = "marker inside a code block";
+const D_DEEP = "quotations nested more than 100 deep";
+const MAX_QUOTE_DEPTH = 100;
 
 const MARKER_BODY = /^[ \t]*claims-lint[ \t]*:[ \t]*(begin|end)[ \t]*$/;
 const MARKER_LIKE = /^[ \t]*claims-lint/i;
@@ -78,12 +80,23 @@ function markerComments(line: string): Comment[] {
   return found;
 }
 
+// Whitespace of any kind and the hidden characters of DESIGN.md 4.2 may stand beside a marker.
+const BESIDE_MARKER = /^[\s\u0085\p{Zs}\p{Cf}]*$/u;
+
 function isBlank(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c !== " " && c !== "\t") return false;
+  return BESIDE_MARKER.test(s);
+}
+
+/** Does the line start with more than 100 `>`, with any spaces or tabs between them (NSZ-19)? */
+function nestsTooDeep(line: string): boolean {
+  let n = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === ">") {
+      if (++n > MAX_QUOTE_DEPTH) return true;
+    } else if (c !== " " && c !== "\t") break;
   }
-  return true;
+  return false;
 }
 
 /** Decide which regions of a file are checked (DESIGN.md 2.1, 2.2, 2.4).
@@ -99,6 +112,13 @@ export function findScope(
     const l = lines[k] as SourceLine;
     return source.slice(l.start, l.end);
   };
+
+  // Before anything is parsed: a quotation nested so deep that the parser would need minutes.
+  if (isMd) {
+    for (let k = 0; k < lines.length; k++) {
+      if (nestsTooDeep(text(k))) return { ok: false, code: "NSZ-19", line: k + 1, detail: D_DEEP };
+    }
+  }
 
   // Front matter: line 1 is `---`; it runs to the next `---` or `...` line.
   let frontMatter: { firstLine: number; lastLine: number } | undefined;
@@ -156,6 +176,21 @@ export function findScope(
     }
   }
   if (open !== 0) errors.push({ line: open, detail: "begin without end" });
+  // Each region on its own, as DESIGN.md 4.3 reads it, with its end marker after it: a fence that
+  // the region opens and does not close holds that marker. Markup above the region cannot
+  // hide it from this check.
+  if (isMd && pairs.length > 0) {
+    for (const p of pairs) {
+      if (p.end - p.begin < 2) continue;
+      const from = (lines[p.begin] as SourceLine).start;
+      const to = (lines[p.end - 2] as SourceLine).end;
+      const probe = source.slice(from, to) + "\n" + text(p.end - 1);
+      const last = p.end - p.begin; // the end marker's line in the probe
+      if (fencedBlocks(probe).some((f) => f.first <= last && last <= f.last)) {
+        errors.push({ line: p.end, detail: D_IN_CODE });
+      }
+    }
+  }
   let at = 0;
   for (const m of source.matchAll(SPLIT_MARKER)) {
     while (at + 1 < lines.length && (lines[at + 1] as SourceLine).start <= m.index) at++;

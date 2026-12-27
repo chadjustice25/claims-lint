@@ -3,7 +3,7 @@ import { flatten } from "../../../src/text/markdown.js";
 import { mapped, normalize } from "../../../src/text/normalize.js";
 import { paragraphs } from "../../../src/text/segment.js";
 import { findScope } from "../../../src/text/scope.js";
-import { diffs, flat, problems, whole } from "./mdhelp.js";
+import { aparts, diffs, flat, flatD, problems, seen, whole } from "./mdhelp.js";
 
 const B = ""; // the piece of a character the flattening adds
 
@@ -31,52 +31,58 @@ describe("T-MD-01: inline text nodes join with no separator", () => {
   });
 });
 
-describe("T-MD-02: a link is its text and its URL", () => {
-  it("writes text (url), the added characters mapped to an empty range", () => {
+describe("T-MD-02: a link is its text, and its address and title stand apart", () => {
+  it("reads a link as its text, and puts its address after the sentences with the true offsets", () => {
     const src = "See [the Acme page](https://acme.example/path?a=1&amp;b=2) now.";
-    const m = flat(src);
-    expect(m.text).toBe("See the Acme page (https://acme.example/path?a=1&b=2) now.");
-    expect(diffs(src, m)).toEqual([
-      [" ", B],
-      ["(", B],
+    const f = flatD(src);
+    const sentence = "See the Acme page now.";
+    expect(f.mapped.text).toBe(`${sentence}\n\nhttps://acme.example/path?a=1&b=2`);
+    expect(f.apart).toEqual([{ start: sentence.length + 2, end: f.mapped.text.length, link: 4 }]);
+    expect(diffs(src, f.mapped)).toEqual([
+      ["\n", B],
+      ["\n", B],
       ["&", "&amp;"],
-      [")", B],
     ]);
-    // The brackets stand at the end of what is before them: the end of the text, inside the link.
-    const open = m.text.indexOf("(");
-    expect(m.at[open]).toBe(src.indexOf("]"));
-    expect(m.end[open]).toBe(src.indexOf("]"));
+    expect(problems(f.mapped, whole(src), f.apart)).toEqual([]);
     expect(where(src, "https")).toEqual([src.indexOf("https"), src.indexOf("https")]);
+    // The sentence is in order, and so is the block; the block starts before the sentence ends.
+    expect(f.mapped.at[sentence.length + 2]).toBe(src.indexOf("https"));
+    expect(f.mapped.at[sentence.length - 1]).toBeGreaterThan(src.indexOf("https"));
   });
 
-  it("puts a link or image title in the same brackets", () => {
+  it("puts a link title and an image title in the blocks, in the order of the source", () => {
     const src = '[text](https://x.example "Best title") ![alt *pic*](p.png "Pic title")';
-    const m = flat(src);
-    expect(m.text).toBe("text (https://x.example Best title) alt pic (Pic title)");
-    expect(diffs(src, m)).toEqual([
+    const f = flatD(src);
+    expect(f.mapped.text).toBe("text alt pic\n\nhttps://x.example Best title\n\nPic title");
+    expect(f.apart.map((a) => f.mapped.text.slice(a.start, a.end))).toEqual(["https://x.example Best title", "Pic title"]);
+    expect(f.apart.map((a) => a.link)).toEqual([0, 5]);
+    expect(diffs(src, f.mapped)).toEqual([
+      ["\n", B],
+      ["\n", B],
       [" ", B],
-      ["(", B],
-      [" ", B],
-      [")", B],
-      [" ", B],
-      ["(", B],
-      [")", B],
+      ["\n", B],
+      ["\n", B],
     ]);
+    expect(problems(f.mapped, whole(src), f.apart)).toEqual([]);
     expect(where(src, "Best")).toEqual([src.indexOf("Best"), src.indexOf("Best")]);
     expect(where(src, "Pic title")).toEqual([src.indexOf("Pic title"), src.indexOf("Pic title")]);
   });
 
-  it("writes a link whose text is its own URL once", () => {
-    for (const src of ["<https://example.com/a>", "[https://example.com/a](https://example.com/a)"]) {
-      const m = flat(src);
-      expect(m.text).toBe("https://example.com/a");
-      expect(diffs(src, m)).toEqual([]);
+  it("writes a link whose text is its own URL, formatted or not, once", () => {
+    for (const src of [
+      "<https://example.com/a>",
+      "[https://example.com/a](https://example.com/a)",
+      "[**https://example.com/a**](https://example.com/a)",
+    ]) {
+      const f = flatD(src);
+      expect(f.mapped.text).toBe("https://example.com/a");
+      expect(f.apart).toEqual([]);
     }
-    const mail = flat("<me@example.org>");
-    expect(mail.text).toBe("me@example.org");
-    // A title still follows, in brackets.
-    const t = flat('[https://e.example](https://e.example "Title")');
-    expect(t.text).toBe("https://e.example (Title)");
+    expect(flat("<me@example.org>").text).toBe("me@example.org");
+    // A title still follows, apart.
+    const t = flatD('[https://e.example](https://e.example "Title")');
+    expect(t.mapped.text).toBe("https://e.example\n\nTitle");
+    expect(t.apart).toEqual([{ start: 19, end: 24, link: 0 }]);
   });
 
   it("writes a reference link as its text, and each definition as a block holding url and title", () => {
@@ -105,9 +111,11 @@ describe("T-MD-02: a link is its text and its URL", () => {
   });
 
   it("writes a link with an empty text and an empty destination sensibly", () => {
-    expect(flat("[](https://e.example)").text).toBe("(https://e.example)");
+    const empty = flatD("[](https://e.example)");
+    expect(empty.mapped.text).toBe("https://e.example");
+    expect(empty.apart).toEqual([{ start: 0, end: 17, link: 0 }]);
     expect(flat("[text]()").text).toBe("text");
-    expect(flat('[text](<> "t")').text).toBe("text (t)");
+    expect(flat('[text](<> "t")').text).toBe("text\n\nt");
   });
 });
 
@@ -145,18 +153,17 @@ describe("T-MD-03: entities", () => {
   it("decodes entities in an HTML block, in a link title and in a URL", () => {
     const src = '<p>R&amp;D &lt;3</p>\n\n[a](http://u/?x=1&amp;y=2 "R&amp;D")';
     const m = flat(src);
-    expect(m.text).toBe("R&D <3\n\na (http://u/?x=1&y=2 R&D)");
+    expect(m.text).toBe("R&D <3\n\na\n\nhttp://u/?x=1&y=2 R&D");
     expect(diffs(src, m)).toEqual([
       ["&", "&amp;"],
       ["<", "&lt;"],
       ["\n", B],
       ["\n", B],
-      [" ", B],
-      ["(", B],
+      ["\n", B],
+      ["\n", B],
       ["&", "&amp;"],
       [" ", B],
       ["&", "&amp;"],
-      [")", B],
     ]);
   });
 

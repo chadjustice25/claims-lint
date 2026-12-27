@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { selectLines } from "../../../src/text/lines.js";
-import { flatten } from "../../../src/text/markdown.js";
+import { flatten, flattenDetailed } from "../../../src/text/markdown.js";
+import { regionText } from "../../../src/text/region.js";
 import { findScope } from "../../../src/text/scope.js";
 import { problems, whole } from "./mdhelp.js";
 
@@ -15,14 +16,17 @@ function timed<T>(f: () => T): { value: T; ms: number } {
 const SELECTORS = ["dated", "top_block", { section: "h" }] as const;
 
 describe("worst cases: none throws, each takes under 2 seconds", () => {
-  const unit = ["[", "*a ", "> ", "&amp;", "<!-- ", "| ", "\\*", "<b>", " "];
+  const unit = ["[", "*a ", "> ", "&amp;", "<!-- ", "| ", "\\*", "<b>", " ", "[a](b \"c\") ", "![a [b](c) d](e \"f\") ", "<!--\n\n", "<div><!--\n\n", "<sup>2</sup>", "[^1]"];
   for (const u of unit) {
     it(`20,000 characters of ${JSON.stringify(u)}`, () => {
       const src = u.repeat(Math.ceil(20000 / u.length)).slice(0, 20000);
       const region = whole(src);
-      const a = timed(() => flatten(src, region));
-      expect(problems(a.value, region)).toEqual([]);
+      const a = timed(() => flattenDetailed(src, region));
+      expect(problems(a.value.mapped, region, a.value.apart)).toEqual([]);
       expect(a.ms).toBeLessThan(LIMIT_MS);
+      const n = timed(() => regionText(src, region, "md"));
+      expect(problems(n.value.mapped, region, n.value.apart)).toEqual([]);
+      expect(n.ms).toBeLessThan(LIMIT_MS);
       const b = timed(() => selectLines(src, region, "md", [...SELECTORS]));
       expect(b.ms).toBeLessThan(LIMIT_MS);
       const c = timed(() => findScope(src, { format: "md", mode: "auto", requireMarkers: false }));
@@ -45,6 +49,32 @@ describe("worst cases: none throws, each takes under 2 seconds", () => {
     expect(a.ms).toBeLessThan(LIMIT_MS);
     const nested = ">".repeat(5000) + " x\n" + "> ".repeat(5000) + "y";
     expect(timed(() => flatten(nested, whole(nested))).ms).toBeLessThan(LIMIT_MS);
+  });
+
+  it("T-MD-02: 20,000 links, each with an address and a title, in one paragraph and one to a line", () => {
+    const one = "[a](http://x.example/p \"t\") ".repeat(20000);
+    const a = timed(() => regionText(one, whole(one), "md"));
+    expect(a.value.apart).toHaveLength(20000);
+    expect(problems(a.value.mapped, whole(one), a.value.apart)).toEqual([]);
+    expect(a.ms).toBeLessThan(LIMIT_MS);
+    const many = "[a](http://x.example/p) b\n".repeat(20000);
+    const b = timed(() => regionText(many, whole(many), "md"));
+    expect(b.value.apart).toHaveLength(20000);
+    expect(b.ms).toBeLessThan(LIMIT_MS);
+    const c = timed(() => selectLines(many, whole(many), "md", ["dated", "top_block", { section: "h" }]));
+    expect(c.ms).toBeLessThan(LIMIT_MS);
+  });
+
+  it("T-MD-04: 40,000 comment openings, with one --> at the end and with none", () => {
+    const open = "<div>\n<!--\n\n".repeat(40000);
+    const closed = timed(() => flatten(open + "-->\nvisible", whole(open + "-->\nvisible")));
+    expect(closed.value.text.endsWith("visible")).toBe(true);
+    expect(closed.ms).toBeLessThan(LIMIT_MS);
+    const never = timed(() => flatten(open, whole(open)));
+    expect(never.ms).toBeLessThan(LIMIT_MS);
+    // Every opening closed on its own, and then closers that open nothing.
+    const pairs = "<!-- a -->x\n\n".repeat(30000) + "-->".repeat(30000);
+    expect(timed(() => flatten(pairs, whole(pairs))).ms).toBeLessThan(LIMIT_MS);
   });
 
   it("2,000 regions in one file", () => {

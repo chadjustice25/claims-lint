@@ -6,13 +6,11 @@ import type { FileReport, FilterCount, FoundAllowed, FoundFinding, ScopeInfo, Sc
 import type { Defaults, Format, LineSelector, Rule } from "../rules/schema.js";
 import { decodeText } from "../text/decode.js";
 import { selectLines, selectorsOf, passes } from "../text/lines.js";
-import { flattenDetailed } from "../text/markdown.js";
-import type { Flattened } from "../text/markdown.js";
-import { mapped, normalize } from "../text/normalize.js";
+import { regionText } from "../text/region.js";
+import type { RegionText } from "../text/region.js";
 import { paragraphs } from "../text/segment.js";
 import { findScope } from "../text/scope.js";
-import type { Region, ScopeMode } from "../text/scope.js";
-import type { MappedText } from "../text/types.js";
+import type { ScopeMode } from "../text/scope.js";
 import { words } from "../text/words.js";
 
 // One file, from bytes to findings (DESIGN.md 4, 2, 5.7). Returns data and prints
@@ -36,10 +34,6 @@ export interface FileInput {
   source: Uint8Array | string;
   /** Standard input: an empty text says `stdin is empty`. */
   stdin?: boolean;
-}
-
-function slice(m: MappedText, a: number, b: number): MappedText {
-  return { text: m.text.slice(a, b), at: m.at.slice(a, b), end: m.end.slice(a, b) };
 }
 
 function selectorText(s: LineSelector): string {
@@ -119,7 +113,6 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
   const allowCount = new Map<string, number>();
   const findings: FoundFinding[] = [];
   const allowed: FoundAllowed[] = [];
-  const all = input.format === "txt" ? mapped(source) : undefined;
   const sourceOf = (r: Rule): FoundFinding["source"] =>
     r.source.kind === "ledger_row" ? { kind: "ledger_row", row: r.source.row } : { kind: "external", ref: r.source.ref };
 
@@ -139,16 +132,15 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
       empty(...named());
       continue;
     }
-    let flat: Flattened | undefined;
-    let m: MappedText;
-    if (all !== undefined) m = slice(all, region.start, region.end);
-    else {
-      flat = flattenDetailed(source, region);
-      m = flat.mapped;
-    }
-    const t = normalize(m);
+    const rt: RegionText = regionText(source, region, input.format);
+    const t = rt.mapped;
     if (t.text.trim() === "") {
       empty(region.firstLine, region.lastLine);
+      continue;
+    }
+    const ws = words(t.text);
+    if (ws.length === 0) {
+      rep.errors.push(`"${path}": checked region has no words (lines ${region.firstLine}-${region.lastLine})`);
       continue;
     }
     const paras = paragraphs(t, {
@@ -156,11 +148,11 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
       newlineIsBoundary: cfg.defaults.newline_is_boundary || cfg.splitLines,
       abbreviations: cfg.defaults.abbreviations,
     });
-    const ws = words(t.text);
     const checked: Checked = {
       text: t.text,
       paragraphs: paras,
       words: ws,
+      ...(rt.apart.length > 0 ? { apart: rt.apart } : {}),
       lineOf: (i: number) => index.lineAt(t.at[i] as number),
     };
     scope.ranges.push({ first_line: region.firstLine, last_line: region.lastLine });
@@ -171,7 +163,7 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
       const filter = rule.lines;
       let sel: Set<number> = new Set();
       if (filter !== undefined) {
-        sel = selectLines(source, region, input.format, selectorsOf(filter), flat, "skip" in filter);
+        sel = selectLines(source, region, input.format, selectorsOf(filter), rt, "skip" in filter);
         filterLines.set(rule.id, (filterLines.get(rule.id) ?? 0) + sel.size);
       }
       const r = runRule(rule, checked, {

@@ -52,9 +52,9 @@ describe("T-SEG-01: sentence split", () => {
     ]);
   });
 
-  it("does not end a segment at a . ! ? that is followed by a closing quote or bracket", () => {
+  it("ends a segment at a . ! ? that is followed by a closing quote or bracket, then white space (4.6 rule 1)", () => {
     const t = 'He said "go." Then left (really!) today. End.';
-    expect(run(t)).toEqual([para(t, t, ['He said "go." Then left (really!) today.', "End."])]);
+    expect(run(t)).toEqual([para(t, t, ['He said "go."', "Then left (really!) today.", "End."])]);
   });
 });
 

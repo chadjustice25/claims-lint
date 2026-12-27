@@ -791,3 +791,41 @@ describe("worst cases", () => {
     expect(r.last).toMatch(/^FAIL claims-lint: \d+ errors, \d+ advisory in 1 of 1 files \(5 rules, \d+ allowed\)$/);
   }, 90000);
 });
+
+describe("T-MD-02 (A-F1), T-NSZ-05 (A-F21), T-NSZ-19 (A-F25): the review's own commands", () => {
+  const md = (input: string, rules = "rules.yaml") => {
+    const dir = workDir();
+    return claims(["check", "--rules", rules, "--stdin-format", "md", "-"], { dir, input });
+  };
+
+  it("T-MD-02 (A-F1): [world](x)-class holds the term, at column 2", () => {
+    const r = md("[world](x)-class");
+    expect(r.code).toBe(1);
+    expect(r.lines).toContain('-:1:2: error JD-001 forbidden term "world-class"');
+    expect(r.stdout).toContain("segments: 2  words: 2");
+  });
+
+  it("T-NSZ-05 (A-F21): a region of punctuation is ERROR, and the header does not list it as judged", () => {
+    const r = md("...");
+    expect(r.code).toBe(3);
+    expect(r.last).toBe('ERROR claims-lint: "-": checked region has no words (lines 1-1)');
+    expect(r.stdout).not.toContain("segments:");
+  });
+
+  it("T-NSZ-19 (A-F25): 101 quotations deep is ERROR at once; 100 is read", () => {
+    const t0 = Date.now();
+    const r = md(">".repeat(199989) + "world-class\n");
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(r.code).toBe(3);
+    expect(r.last).toBe('ERROR claims-lint: "-":1: quotations nested more than 100 deep');
+    const ok = md(">".repeat(100) + " world-class\n");
+    expect(ok.code).toBe(1);
+    expect(ok.lines).toContain('-:1:102: error JD-001 forbidden term "world-class"');
+  });
+
+  it("T-SCOPE-07 (A-F5): HTML above a region does not hide a fence that holds its end marker", () => {
+    const r = md("<div>\n<!-- claims-lint: begin -->\n~~~\ntext\n<!-- claims-lint: end -->\nworld-class\n~~~");
+    expect(r.code).toBe(3);
+    expect(r.last).toBe('ERROR claims-lint: "-":5: marker inside a code block');
+  });
+});

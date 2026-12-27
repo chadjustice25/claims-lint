@@ -1,5 +1,5 @@
 import type { Format } from "../rules/schema.js";
-import { mapped, normalize } from "./normalize.js";
+import { isNoteMark, mapped, normalize } from "./normalize.js";
 import type { MappedText, Paragraph, Span } from "./types.js";
 
 // Paragraphs and segments (DESIGN.md 4.6). Pure: no file access, no output.
@@ -15,7 +15,11 @@ const BULLET = /^[ \t]*(?:[-*+\u2022]|\d+[.)])(?:[ \t]|$)/;
 const NUMBER_MARKER = /^[ \t]*\d+\.(?=[ \t]|$)/;
 const HASH_HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
 const TABLE_ROW = /^[ \t]*\|/;
-const OPENERS = new Set(["(", "[", "{", "<", '"', "'", "\u00AB", "\u2039"]);
+// An opening bracket or quote of any script (Ps, Pi), and the ASCII ones that can be either.
+const OPENER = /^[\p{Ps}\p{Pi}<"']$/u;
+// What may stand between a full stop and the white space after it: closing quotes and brackets of
+// any script (Pe, Pf), the ASCII quotes, and note marks.
+const CLOSER = /^[\p{Pe}\p{Pf}"']$/u;
 
 /** A list item line (DESIGN.md 4.6 rule 3): `-`, `*`, `+`, `•`, or digits then `.`
  *  or `)`, after any leading spaces or tabs, and followed by a space, a tab or
@@ -52,11 +56,33 @@ function abbreviationSet(extra: string[]): Set<string> {
   return set;
 }
 
+/** The index just past the closing quotes, closing brackets and note marks that start at `from`. */
+function skipClosers(text: string, from: number, to: number): number {
+  let k = from;
+  while (k < to) {
+    const cp = String.fromCodePoint(text.codePointAt(k) as number);
+    if (!CLOSER.test(cp) && !isNoteMark(cp)) break;
+    k += cp.length;
+  }
+  return k;
+}
+
+/** The first character after `from` that is not white space, or "" at the end of the text. */
+function nextVisible(text: string, from: number): string {
+  let k = from;
+  while (k < text.length && isWs(text[k] as string)) k++;
+  return k < text.length ? String.fromCodePoint(text.codePointAt(k) as number) : "";
+}
+
 /** Is the word that ends at text[dot] (a `.`) an abbreviation or an initial? */
 function endsAbbreviation(text: string, lineStart: number, dot: number, abbr: Set<string>): boolean {
   let k = dot;
   while (k > lineStart && !isWs(text[k - 1] as string)) k--;
-  while (k < dot && OPENERS.has(text[k] as string)) k++;
+  while (k < dot) {
+    const cp = String.fromCodePoint(text.codePointAt(k) as number);
+    if (!OPENER.test(cp)) break;
+    k += cp.length;
+  }
   const word = text.slice(k, dot + 1);
   if (abbr.has(word.toLowerCase())) return true;
   // An initial: one capital letter, then the dot.
@@ -157,11 +183,16 @@ export function paragraphs(t: MappedText, opts: ParagraphOptions): Paragraph[] {
         const c = text[j] as string;
         if (c !== "." && c !== "!" && c !== "?") continue;
         if (j + 1 === markerEnd) continue;
-        // Followed by whitespace or the end of the paragraph (a line break counts).
-        if (j + 1 < ln.end && !isWs(text[j + 1] as string)) continue;
+        // Followed, after any closing quotes, closing brackets and note marks, by whitespace or
+        // the end of the paragraph (a line break counts).
+        const after = skipClosers(text, j + 1, ln.end);
+        if (after < ln.end && !isWs(text[after] as string)) continue;
         if (c === "." && endsAbbreviation(text, ln.start, j, abbr)) continue;
-        cut(j + 1);
-        segStart = j + 1;
+        // After a closer, a lower-case letter means that the sentence goes on: the "Wow!" battery.
+        if (after > j + 1 && /^\p{Ll}$/u.test(nextVisible(text, after))) continue;
+        cut(after);
+        segStart = after;
+        j = after - 1;
       }
     }
     cut(pEnd);
