@@ -2,18 +2,19 @@ import { compareDecimal, findNumbers } from "../match/numbers.js";
 import type { NumberExpr } from "../match/numbers.js";
 import type { CeilingRule } from "../rules/schema.js";
 import type { Span } from "../text/types.js";
-import { AllowSet, occurrences, termKey } from "./allow.js";
-import { firstSolid, indexOf, quote, resolveOverlaps, segOf } from "./context.js";
+import { AllowSet, countMasked, occurrences, termKey } from "./allow.js";
+import { firstSolid, indexOf, quote, segOf } from "./context.js";
 import type { Index } from "./context.js";
 import { nearHits } from "./near.js";
-import type { Allowed, Checked, Finding, RuleOptions, RuleResult } from "./types.js";
+import type { Checked, Finding, RuleOptions, RuleResult } from "./types.js";
 
 // ceiling (DESIGN.md 4.10).
 
 const numberCache = new WeakMap<Checked, NumberExpr[]>();
 
 /** The number expressions of each segment, read on its own: a phrase that ran on into
- *  the next segment ("up to" ending a heading) would leave its noun behind. */
+ *  the next segment ("up to", then "12 engineers" as a line of its own) would leave its
+ *  noun behind. */
 function numbersOf(t: Checked, ix: Index): NumberExpr[] {
   const hit = numberCache.get(t);
   if (hit !== undefined) return hit;
@@ -99,9 +100,8 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
   const maxStr = decimalString(rule.max);
   const nearKeys = (rule.near?.terms ?? []).map((n) => termKey(n, mode));
   const allow = new AllowSet(rule.allow, mode, text, nearKeys);
-  const lists: Span[][] = (rule.near?.terms ?? []).map((n) =>
-    occurrences([n], mode, text).filter((o) => !allow.any(o)),
-  );
+  const nears = (rule.near?.terms ?? []).map((n) => occurrences([n], mode, text));
+  const lists = nears.map((l) => l.filter((o) => !allow.any(o)));
   const nouns = occurrences(rule.nouns, mode, text);
 
   const firstNounFrom = (pos: number): number => {
@@ -115,25 +115,19 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
     return lo;
   };
 
-  /** The noun that counts for a number, given the near term it is paired with
-   *  (-1: none), and the masked nouns passed over on the way. */
-  const pick = (n: NumberExpr, seg: number, j: number): { noun?: Span; skipped: Span[] } => {
-    const skipped: Span[] = [];
+  /** The noun that counts for a number, given the near term it is paired with (-1: none). */
+  const pick = (n: NumberExpr, seg: number, j: number): Span | undefined => {
     for (let i = firstNounFrom(n.end); i < nouns.length; i++) {
       const o = nouns[i] as Span;
       if (segOf(ix, firstSolid(text, o)) !== seg) break;
       if (gapWords(text, t.words, n.end, o.start) > rule.gap_words) break;
-      if (allow.maskedFor(o, j)) {
-        skipped.push(o);
-        continue;
-      }
-      return { noun: o, skipped };
+      if (!allow.maskedFor(o, j)) return o;
     }
-    return { skipped };
+    return undefined;
   };
 
   const findings: Finding[] = [];
-  const allowedAt = new Map<number, Allowed>();
+  const reported: Span[] = [];
   for (const n of numbersOf(t, ix)) {
     if (!opts.counts(t.lineOf(n.start))) continue;
     const seg = segOf(ix, n.start);
@@ -142,31 +136,19 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
       classes = nearHits(lists, n, ix, text, t.words, rule.near.words, () => false).map((h) => h.term);
     }
     let noun: Span | undefined;
-    let passed: Span[] = [];
     for (const j of classes) {
-      const p = pick(n, seg, j);
-      if (p.noun !== undefined) {
-        noun = p.noun;
-        passed = p.skipped;
-        break;
-      }
-      if (passed.length === 0) passed = p.skipped;
+      noun = pick(n, seg, j);
+      if (noun !== undefined) break;
     }
-    const f = noun === undefined ? undefined : decide(rule, n, noun, text, maxStr);
-    if (f !== undefined) {
-      findings.push(f);
-      continue;
-    }
-    for (const o of passed) {
-      const by = allow.first(o);
-      if (by !== undefined && !allowedAt.has(o.start)) {
-        allowedAt.set(o.start, { start: o.start, end: o.end, rule: rule.id, allow: by });
-      }
-    }
+    if (noun === undefined) continue;
+    const f = decide(rule, n, noun, text, maxStr);
+    if (f === undefined) continue;
+    findings.push(f);
+    reported.push(noun);
   }
   // Each finding is about its own number, so none is dropped as a duplicate (DESIGN.md 4.12).
   findings.sort((a, b) => a.start - b.start);
-  return { findings, allowed: resolveOverlaps([...allowedAt.values()]) };
+  return { findings, allowed: countMasked(rule.id, allow, nouns.concat(...nears), reported, t, opts) };
 }
 
 function decide(

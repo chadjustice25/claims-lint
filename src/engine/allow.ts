@@ -2,7 +2,8 @@ import { compileTerm, findTerm } from "../match/terms.js";
 import type { AllowEntry, CaseMode } from "../rules/schema.js";
 import { mapped, normalize } from "../text/normalize.js";
 import type { Span } from "../text/types.js";
-import { byStart } from "./context.js";
+import { byStart, resolveOverlaps } from "./context.js";
+import type { Allowed, Checked, RuleOptions } from "./types.js";
 
 // Exceptions (DESIGN.md 3): occurrence masking (3.2) and counting (3.3).
 
@@ -97,4 +98,26 @@ export class AllowSet {
     }
     return false;
   }
+}
+
+/** The masked occurrences as a report counts them (DESIGN.md 3.3): every occurrence of the
+ *  rule's own terms that an allow match covers, once, for the first entry that covers it.
+ *  Left out are those that still gave a finding and those on a line the filter leaves out. */
+export function countMasked(
+  rule: string,
+  allow: AllowSet,
+  found: Span[],
+  reported: Span[],
+  t: Checked,
+  opts: RuleOptions,
+): Allowed[] {
+  if (allow.size === 0) return [];
+  const used = new Set(reported.map((s) => `${s.start}-${s.end}`));
+  const out: Allowed[] = [];
+  for (const o of found) {
+    const by = allow.first(o);
+    if (by === undefined || used.has(`${o.start}-${o.end}`) || !opts.counts(t.lineOf(o.start))) continue;
+    out.push({ start: o.start, end: o.end, rule, allow: by });
+  }
+  return resolveOverlaps(out);
 }

@@ -125,6 +125,40 @@ describe("T-ALLOW-04: every masked occurrence is counted once", () => {
     const text = "Native English speaker.";
     expect(run(jd4(), text).allowed).toEqual([{ ...at(text, "Native"), rule: "JD-004", allow: "JD-004-A1" }]);
   });
+  it("a masked near term is counted: no pass without a count", () => {
+    const f = forbid({
+      terms: ["fluent"],
+      near: { terms: ["Spanish"], words: 6 },
+      allow: [allowEntry("XX-001-A1", ["Spanish class"])],
+    });
+    const text = "Fluent in Spanish class.";
+    expect(run(f, text)).toEqual({
+      findings: [],
+      allowed: [{ ...at(text, "Spanish"), rule: "XX-001", allow: "XX-001-A1" }],
+    });
+    expect(run(f, text, "txt", { counts: () => false }).allowed).toEqual([]);
+    const c = ceiling({
+      nouns: ["engineers"],
+      max: 5,
+      near: { terms: ["mentored"], words: 5 },
+      allow: [allowEntry("XX-003-A1", ["was mentored by"])],
+    });
+    const t2 = "I was mentored by 9 engineers.";
+    expect(run(c, t2)).toEqual({
+      findings: [],
+      allowed: [{ ...at(t2, "mentored"), rule: "XX-003", allow: "XX-003-A1" }],
+    });
+  });
+  it("a masked occurrence that still gives a finding is not counted, on a ceiling too", () => {
+    const r = ceiling({
+      nouns: ["hours"],
+      max: 12,
+      near: { terms: ["battery", "runtime"], words: 5 },
+      allow: [allowEntry("XX-003-A1", ["hours of use"], ["battery"])],
+    });
+    expect(run(r, "Runtime 13 hours of use.").allowed).toEqual([]);
+    expect(run(r, "Battery 13 hours of use.").allowed).toHaveLength(1);
+  });
   it("a masked occurrence of a ceiling noun is counted", () => {
     const r = ceiling({ nouns: ["hours"], max: 12, allow: [allowEntry("XX-003-A1", ["hours of use"])] });
     const text = "Battery 13 hours of use.";
@@ -226,7 +260,7 @@ describe("T-ALLOW-06: against narrows an exception to the neighbour that made it
       findings: [
         { start: 8, end: 22, rule: "XX-003", severity: "error", reason: 'XX-003 13 exceeds ceiling 12 in "13 hours hours"' },
       ],
-      allowed: [],
+      allowed: [{ ...at(text, "hours"), rule: "XX-003", allow: "XX-003-A1" }],
     });
   });
 });
