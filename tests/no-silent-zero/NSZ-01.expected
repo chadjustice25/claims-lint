@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/clean.txt --rules tests/no-silent-zero/missing.yaml
+exit: 3
+last: ERROR claims-lint: cannot read rules file "tests/no-silent-zero/missing.yaml": not found

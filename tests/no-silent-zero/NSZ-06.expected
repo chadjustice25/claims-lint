@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/NSZ-06.txt --rules examples/jane-doe/rules.yaml --require-markers
+exit: 3
+last: ERROR claims-lint: "tests/no-silent-zero/NSZ-06.txt": no claims-lint markers found

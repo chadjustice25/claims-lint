@@ -1,17 +1,12 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-
+import { checkCommand } from "./commands/check.js";
 import { validateCommand } from "./commands/validate.js";
 import type { CommandResult, Handler } from "./commands/validate.js";
+import { readVersion } from "./commands/version.js";
 
-function readVersion(): string {
-  const url = new URL("../package.json", import.meta.url);
-  const pkg = JSON.parse(readFileSync(url, "utf8")) as { version: string };
-  return pkg.version;
-}
-
-// Later tasks add check, selftest, explain, drift as one entry each.
+// Later tasks add selftest, explain, drift as one entry each.
 const commands: Record<string, Handler> = {
+  check: checkCommand,
   validate: validateCommand,
 };
 
@@ -61,13 +56,32 @@ function oneLine(text: string): string {
   });
 }
 
+// A reader that stops early (`check ... | head -1`) closes the pipe. That is the
+// reader's choice, not a fault: stop writing and end with the code of the run.
+let pipeClosed = false;
+process.stdout.on("error", (e: NodeJS.ErrnoException) => {
+  if (e.code === "EPIPE" || e.code === "ERR_STREAM_DESTROYED") {
+    pipeClosed = true;
+    return;
+  }
+  throw e;
+});
+
 function finish(result: CommandResult): void {
+  process.exitCode = result.code;
+  if (pipeClosed) return;
   const lines = [...(result.lines ?? []), result.line].map(oneLine);
   process.stdout.write(lines.join("\n") + "\n");
-  process.exitCode = result.code;
 }
 
+let faulted = false;
 function fault(e: unknown): void {
+  // A fault while reporting a fault must not loop.
+  if (faulted) {
+    process.exitCode = 3;
+    return;
+  }
+  faulted = true;
   const message = e instanceof Error ? e.message : String(e);
   finish({ line: `ERROR claims-lint: internal error: ${message}`, code: 3 });
 }

@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/NSZ-05.md --rules examples/jane-doe/rules.yaml
+exit: 3
+last: ERROR claims-lint: "tests/no-silent-zero/NSZ-05.md": checked region is empty (lines 1-2)

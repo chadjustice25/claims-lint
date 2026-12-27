@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/clean.txt --rules tests/invalid/V01.yaml
+exit: 3
+last: ERROR claims-lint: tests/invalid/V01.yaml:1: unsupported schema "claims-lint/v0"; expected "claims-lint/v1"

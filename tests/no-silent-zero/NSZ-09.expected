@@ -1,0 +1,3 @@
+command: check --rules examples/jane-doe/rules.yaml
+exit: 3
+last: ERROR claims-lint: no input files

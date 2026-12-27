@@ -1,4 +1,5 @@
 import { loadRulesFile } from "../rules/load.js";
+import { flagValue } from "./args.js";
 import { formatError, validateRules } from "../rules/validate.js";
 
 // Exit codes (DESIGN.md 5.5): 0 PASS, 1 FAIL, 3 ERROR. Nothing else.
@@ -28,13 +29,10 @@ export const validateCommand: Handler = (args) => {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] as string;
     if (arg === "--rules") {
-      if (sawRules) {
-        return { line: "ERROR claims-lint: validate takes one --rules FILE", code: 3 };
-      }
-      const value = args[i + 1];
-      if (value === undefined || value === "") return NEEDS_RULES;
+      const v = flagValue("validate", "--rules", "FILE", args[i + 1], sawRules);
+      if (!v.ok) return { line: `ERROR claims-lint: ${v.message}`, code: 3 };
       sawRules = true;
-      path = value;
+      path = v.value;
       i += 1;
     } else if (arg.startsWith("-")) {
       return { line: `ERROR claims-lint: unknown flag "${arg}"`, code: 3 };

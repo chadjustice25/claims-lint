@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/clean.txt --rules tests/no-silent-zero/candidate-only.yaml
+exit: 3
+last: ERROR claims-lint: no approved rules in "tests/no-silent-zero/candidate-only.yaml" (1 candidate)

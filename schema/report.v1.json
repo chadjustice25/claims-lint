@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://claims-lint.invalid/schema/report.v1.json",
+  "title": "claims-lint check report, version 1",
+  "description": "The file `claims-lint check --json PATH` writes (DESIGN.md 5.4). Every object lists all its keys and allows no others. `result` and `exit_code` are the result line's word and the process's exit code. A file that could not be judged at all has no entry in `files`; its ERROR is in `errors`.",
+  "$ref": "#/$defs/report",
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "line": { "type": "integer", "minimum": 1 },
+    "lineRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_line", "last_line"],
+      "properties": {
+        "first_line": { "$ref": "#/$defs/line" },
+        "last_line": { "$ref": "#/$defs/line" }
+      }
+    },
+    "source": {
+      "description": "Where the rule comes from: a ledger row or an external reference.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "row"],
+          "properties": { "kind": { "const": "ledger_row" }, "row": { "type": "string" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref"],
+          "properties": { "kind": { "const": "external" }, "ref": { "type": "string" } }
+        }
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "severity", "line", "col", "end_line", "end_col", "reason", "message", "source"],
+      "properties": {
+        "rule": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["error", "advisory"] },
+        "line": { "$ref": "#/$defs/line" },
+        "col": { "$ref": "#/$defs/line" },
+        "end_line": { "$ref": "#/$defs/line" },
+        "end_col": { "$ref": "#/$defs/line" },
+        "reason": { "type": "string", "minLength": 1 },
+        "message": { "type": "string" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "allowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow_id", "rule", "line", "col"],
+      "properties": {
+        "allow_id": { "type": "string", "minLength": 1 },
+        "rule": { "type": "string", "minLength": 1 },
+        "line": { "$ref": "#/$defs/line" },
+        "col": { "$ref": "#/$defs/line" }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "ranges", "front_matter"],
+      "properties": {
+        "mode": { "enum": ["whole_no_markers", "whole", "whole_markers_ignored", "markers"] },
+        "ranges": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/lineRange" } },
+        "front_matter": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/lineRange" }]
+        }
+      }
+    },
+    "filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "filter", "lines"],
+      "properties": {
+        "rule": { "type": "string", "minLength": 1 },
+        "filter": { "type": "string", "minLength": 1 },
+        "lines": { "$ref": "#/$defs/count" }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "scope", "segments", "words", "filters", "findings", "allowed"],
+      "properties": {
+        "path": { "type": "string" },
+        "scope": { "$ref": "#/$defs/scope" },
+        "segments": { "$ref": "#/$defs/count" },
+        "words": { "$ref": "#/$defs/count" },
+        "filters": { "type": "array", "items": { "$ref": "#/$defs/filter" } },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "allowed": { "type": "array", "items": { "$ref": "#/$defs/allowed" } }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "errors",
+        "advisories",
+        "allowed",
+        "files",
+        "files_failed",
+        "rules_run",
+        "rules_candidate_skipped",
+        "rules_retired_skipped"
+      ],
+      "properties": {
+        "errors": { "$ref": "#/$defs/count" },
+        "advisories": { "$ref": "#/$defs/count" },
+        "allowed": { "$ref": "#/$defs/count" },
+        "files": { "$ref": "#/$defs/count" },
+        "files_failed": { "$ref": "#/$defs/count" },
+        "rules_run": { "$ref": "#/$defs/count" },
+        "rules_candidate_skipped": { "$ref": "#/$defs/count" },
+        "rules_retired_skipped": { "$ref": "#/$defs/count" }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "version", "rules_file", "result", "exit_code", "counts", "files", "errors"],
+      "properties": {
+        "tool": { "const": "claims-lint" },
+        "version": { "type": "string", "minLength": 1 },
+        "rules_file": { "type": "string" },
+        "result": { "enum": ["PASS", "FAIL", "ERROR"] },
+        "exit_code": { "enum": [0, 1, 3] },
+        "counts": { "$ref": "#/$defs/counts" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+        "errors": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/missing.txt --rules examples/jane-doe/rules.yaml
+exit: 3
+last: ERROR claims-lint: cannot read "tests/no-silent-zero/missing.txt": not found

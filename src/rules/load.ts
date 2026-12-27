@@ -79,7 +79,7 @@ function unreadable(path: string, reason: string): LoadResult {
   };
 }
 
-function reasonFor(e: unknown): string {
+export function reasonFor(e: unknown): string {
   const code = (e as { code?: unknown }).code;
   if (code === "ENOENT" || code === "ENOTDIR") return "not found";
   if (code === "EACCES" || code === "EPERM") return "permission denied";

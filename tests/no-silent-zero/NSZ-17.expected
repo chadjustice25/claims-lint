@@ -1,0 +1,3 @@
+command: check tests/no-silent-zero/clean.txt --rules examples/jane-doe/rules.yaml --json tests/no-silent-zero/no-such-folder/report.json
+exit: 3
+last: ERROR claims-lint: cannot write "tests/no-silent-zero/no-such-folder/report.json": not found
