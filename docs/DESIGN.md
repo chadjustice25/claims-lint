@@ -596,7 +596,7 @@ A file can hold quoted text (a competitor's claim, a customer's question, a job 
 |---|---|---|
 | `auto` (default) | none | If the file contains any marker (§2.2), the marked regions only. Otherwise the whole file, and the file header says `scope: whole file (no markers found)` |
 | `markers` | `--scope markers` | Marked regions only. No markers is ERROR |
-| `whole` | `--scope whole` | Whole file (minus Markdown front matter, §2.4) |
+| `whole` | `--scope whole` | Whole file (minus Markdown front matter, §2.4). Markers are ignored, and so is any mistake in them: a document that explains markers can be checked (T-SCOPE-11) |
 
 `--require-markers` turns `auto` into `markers`, for runs where a file without markers must never be checked whole.
 
@@ -640,7 +640,7 @@ lines: { skip: [dated, top_block, { section: "References" }] }
 | Selector | Selects |
 |---|---|
 | `dated` | A non-bullet line that contains a date range: a date (`YYYY`, `M/YYYY`, `MM/YYYY`, or an English month name in full or short form and `YYYY`, such as `May 2019` or `Sept. 2019`), then `-`, U+2013, U+2014 or the word `to`, then a date, `Present` or `Current` (case-insensitive). Between two month names the first year may be left out (`June - August 2019`). A bullet line containing dates is not a `dated` line |
-| `top_block` | The document's opening lines. When the region's first non-blank line is itself a heading (a title, or a name in capitals), the top block runs from it to the line before the next heading. Otherwise it is every line before the first heading. On a résumé this selects the name and contact lines; on a press release, the headline and dateline (T-LINES-05) |
+| `top_block` | The document's opening lines. When the region's first non-blank line is itself a heading (a title, or a name in capitals), the top block runs from it to the line before the next heading. Otherwise it is every line before the first heading. On a résumé this selects the name and contact lines; on a press release, the headline and dateline. When no heading ends the block, `only` checks the whole region and `skip` leaves nothing out, so a letter without headings is never skipped whole (T-LINES-05) |
 | `{ section: "<heading text>" }` | The heading whose text equals `<heading text>` (case-insensitive, after the normalisation of §4.2), through the line before the next heading of the same or higher level, or the end of the region |
 
 A **heading** is a Markdown ATX or setext heading in `.md`. In `.txt` it is a non-bullet line of 30 characters or fewer that does not end in `.`, `!`, `?`, `:`, `;` or `,` (the same line that starts a paragraph, §4.6), measured without the whitespace around it. Bullets are the list markers of §4.6 rule 3, followed by a space, a tab or the end of the line, after any leading spaces or tabs (some `.docx` converters write a tab, a bullet and a tab).
@@ -650,6 +650,7 @@ Semantics:
 - The filter decides which occurrences of the rule's **primary** terms count: `forbid` terms, `require_with` `when` terms and `ceiling` number expressions. An occurrence counts when the line it starts on passes the filter.
 - **Supporting** terms (`near`, `with`, allow terms) are found anywhere in the window, filtered or not. Windows themselves are unchanged.
 - The file header prints every filtered rule with the number of lines its filter selected, zero included (`JD-002 only dated: 4 lines`), blank lines in a block or section counted with the rest. A document converted with its dates on separate lines therefore shows `0 lines` in the first lines of output instead of passing silently.
+- In `.txt` a short line such as the signature under a letter counts as a heading, and so it can end a top block that is really the whole letter. A rule meant for letters permits the lines it wants to leave alone with an `allow` entry (§3) instead of skipping `top_block`.
 - A prose sentence that happens to hold a date range ("from 2014 to 2015") is a `dated` line too. That is accepted and documented; a rule that needs more precision combines `only` with `section`.
 
 Checks: T-LINES-01 to T-LINES-06 (§8.1).
@@ -984,7 +985,7 @@ Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-18; 12 and 13 are reser
 | NSZ-08 | invalid UTF-8 or NUL byte | `"<file>": not valid UTF-8 text at byte <n>` |
 | NSZ-09 | no input files given, or stdin empty or whitespace only | `no input files` / `stdin is empty` |
 | NSZ-10 | `--only` matches no rule; or one of its IDs matches none that the command runs | `--only matched no rules`; `--only matched no rule "<id>"` |
-| NSZ-11 | unbalanced, nested or inline marker, or a marker inside a fenced code block | `"<file>":<line>: <detail>` |
+| NSZ-11 | unbalanced, nested or inline marker, or a marker inside a fenced code block (not with `--scope whole`) | `"<file>":<line>: <detail>` |
 | NSZ-12 | reserved (`--between`, §0.2) | |
 | NSZ-13 | reserved (regex, §0.2) | |
 | NSZ-14 | drift: ledger unreadable, or zero rows parsed from it | `ledger "<path>": no table rows with key column "<col>"` |
@@ -1022,7 +1023,7 @@ For each rule with `status` `candidate` or `approved` (filtered by `--only`):
 3. **must_pass:** zero findings, else `FAIL <id> must_pass[<i>]: expected 0 findings, got <n>: '<first reason>'`.
 4. **allow fixtures** (always `txt`): zero findings, and at least one occurrence counted for this entry (§3.3), else `FAIL <id> allow <allow id>: fixture <detail>`, where `<detail>` is `gives <n> finding(s): '<first reason>'` or `counts no permitted occurrence`.
 5. Passing fixtures print `ok <id> must_fail[<i>]`, `ok <id> must_pass[<i>]`, `ok <id> allow <allow id>` or `ok <id> known_limits[<i>] <Ln>`. The result line is in §5.6: it counts every fixture of the four kinds, a failure is a fixture that failed, and a FAIL names the first one.
-6. A fixture that `check` could not judge (§5.7: empty text, a broken marker) is an ERROR, never a pass, with the fixture in place of the file name: `"JD-001 must_fail[0]": checked region is empty (lines 1-1)`. It is printed on a line of its own, the other fixtures still run, and the run exits 3.
+6. A fixture that `check` could not judge (§5.7: empty text) is an ERROR, never a pass, with the fixture in place of the file name: `"JD-001 must_fail[0]": checked region is empty (lines 1-1)`. It is printed on a line of its own, the other fixtures still run, and the run exits 3.
 
 ### 6.2 `known_limits`
 
@@ -1121,7 +1122,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 | Validation | T-VAL (one per active V-code: V01 to V06, V08, V10, V12 to V20) | each invalid file exits 3 with its exact message |
 | Normalisation | T-NORM-01 to 08 | NFKC; deleted Cf characters, bidi controls included (02); quotes; spaces, U+2028 and U+2029; hyphens; en dash and em dash left distinct (04); CRLF columns (05); property test for offsets (06); a soft hyphen produced by `&shy;` is deleted (07); step 1 equals NFKC of the whole text, with an offset map that never goes backwards (08) |
 | Markdown | T-MD-01 to 07 | emphasis join (01); links with URL (02); entities (03); HTML tags (04); block boundaries become paragraph breaks (05); front matter excluded (06); inline and fenced code checked (07) |
-| Scope | T-SCOPE-01 to 10 | two regions (01); unbalanced (02); nested (03); `--require-markers` without markers (04); inline marker (05); original line numbers (06); marker inside a fenced code block (07); `auto` with no markers says so in the header (08); front matter excluded (09); header shows ranges (10) |
+| Scope | T-SCOPE-01 to 11 | two regions (01); unbalanced (02); nested (03); `--require-markers` without markers (04); inline marker (05); original line numbers (06); marker inside a fenced code block (07); `auto` with no markers says so in the header (08); front matter excluded (09); header shows ranges (10); `--scope whole` ignores markers and mistakes in them (11) |
 | Line filters | T-LINES-01 to 06 | `dated` selects a dated non-bullet line (01); date forms `2019 - 2023`, `05/2019` U+2013 `03/2023`, `5/2019 to Present`, `May 2019 - March 2023`, `June - Aug. 2019` (02); a dated bullet is not a `dated` line (03); `section` skip runs to the next heading of the same or higher level, or the end (04); `top_block` (05); the header prints selected line counts, zero included (06) |
 | Segments | T-SEG-01 to 09 | sentence split (01); abbreviations and initials (02); `Node.js`, `18.0`, `.NET` not boundaries (03); list items (04); default line join and `--split-lines` (05); table cells (06); a listed abbreviation widens a window and an unlisted one narrows it, both asserted (07); word tokenisation (08); `.txt` paragraphs start at headings and after bullets, on a file converted from `.docx` with no blank lines (09) |
 | Terms | T-TERM-01 to 06 | letter edges (01); punctuation edges `C#`, `.NET`, `5+` (02); whitespace and line-break flex (03); hyphen flex (04); no stemming: `launch` misses `launched`, `contract` misses `contractor` (05); case-sensitive rule (06) |

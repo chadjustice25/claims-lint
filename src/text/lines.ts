@@ -53,13 +53,16 @@ export function selectorsOf(filter: LinesFilter): LineSelector[] {
 }
 
 /** The 1-based lines of `region` that any of the selectors selects (DESIGN.md 2.5).
- *  `given` is the region's `flattenDetailed`, when the caller has it: parsing Markdown is slow. */
+ *  `given` is the region's `flattenDetailed`, when the caller has it: parsing Markdown is slow.
+ *  `skipping` says that the lines will be left out, not checked. A top block that no heading
+ *  ends could be the whole text, so then it selects nothing: every line stays checked. */
 export function selectLines(
   source: string,
   region: Region,
   format: Format,
   selectors: LineSelector[],
   given?: Flattened,
+  skipping = false,
 ): Set<number> {
   const out = new Set<number>();
   if (selectors.length === 0) return out;
@@ -133,10 +136,12 @@ export function selectLines(
       const startsHeading = heads.some((h) => h.line === firstNonBlank);
       if (startsHeading) {
         const next = heads.find((h) => h.line > firstNonBlank);
-        addRange(firstNonBlank, next === undefined ? lastLine : next.line - 1);
+        if (next !== undefined) addRange(firstNonBlank, next.line - 1);
+        else if (!skipping) addRange(firstNonBlank, lastLine);
       } else {
         const h0 = heads[0];
-        addRange(first, h0 === undefined ? lastLine : h0.line - 1);
+        if (h0 !== undefined) addRange(first, h0.line - 1);
+        else if (!skipping) addRange(first, lastLine);
       }
     }
   }

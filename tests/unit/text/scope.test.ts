@@ -97,8 +97,7 @@ describe("T-SCOPE-02: unbalanced markers", () => {
     expect(scope([BEGIN, "x", END, "y", END].join("\n"))).toEqual(nsz11(5, "end without begin"));
   });
 
-  it("reports marker errors in `whole` mode and in .txt files too", () => {
-    expect(scope(`${BEGIN}\nb\n`, { mode: "whole" })).toEqual(nsz11(1, "begin without end"));
+  it("reports marker errors in .txt files too", () => {
     expect(scope(`${END}\n`, { format: "txt" })).toEqual(nsz11(1, "end without begin"));
   });
 });
@@ -158,10 +157,10 @@ describe("T-SCOPE-05: inline and unknown markers", () => {
     }
   });
 
-  it("is looked for in every mode", () => {
-    expect(scope(`x <!-- claims-lint: begin -->`, { mode: "whole" })).toEqual(
-      nsz11(1, "marker must be alone on its line"),
-    );
+  it("is looked for in `auto` and in `markers` mode", () => {
+    for (const mode of ["auto", "markers"] as const) {
+      expect(scope(`x <!-- claims-lint: begin -->`, { mode })).toEqual(nsz11(1, "marker must be alone on its line"));
+    }
   });
 
   it("an ordinary comment, and the name in ordinary prose, are not markers", () => {
@@ -366,5 +365,29 @@ describe("T-SCOPE-10: ranges for the header", () => {
       used: "whole",
       regions: [{ start: 0, end: s.length - 1, firstLine: 1, lastLine: 4 }],
     });
+  });
+});
+
+describe("T-SCOPE-11: `whole` ignores markers, and every mistake in them", () => {
+  const broken: [string, string][] = [
+    ["begin without end", `a\n${BEGIN}\nb`],
+    ["end without begin", `a\n${END}\nb`],
+    ["nested", `${BEGIN}\n${BEGIN}\na\n${END}`],
+    ["inside a line", `a ${BEGIN} b`],
+    ["mistyped", "a\n<!-- claims-lint: Begin -->\nb"],
+    ["split over lines", "a\n<!--\nclaims-lint: begin\n-->\nb"],
+    ["inside a code block", `a\n\n\`\`\`\n${BEGIN}\n\`\`\`\n\nb`],
+  ];
+  it.each(broken)("%s: the whole file is checked, and `auto` still reports it", (_, s) => {
+    for (const format of ["md", "txt"] as const) {
+      if (format === "txt" && s.includes("```")) continue; // no code blocks in .txt: an open region
+      const lines = s.split("\n").length;
+      expect(scope(s, { mode: "whole", format })).toEqual({
+        ok: true,
+        used: "whole",
+        regions: [{ start: 0, end: s.length, firstLine: 1, lastLine: lines }],
+      });
+      expect(scope(s, { format })).toMatchObject({ ok: false, code: "NSZ-11" });
+    }
   });
 });

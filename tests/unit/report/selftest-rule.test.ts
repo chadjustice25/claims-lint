@@ -281,13 +281,9 @@ describe("T-SELF-06 and T-NSZ: a fixture that cannot be judged is an ERROR, neve
     expect(rs[0]?.lines).toEqual(rs[0]?.errors);
   });
 
-  it("a broken marker is an ERROR even in a fixture that would otherwise fail or pass", () => {
+  it("marker text in a fixture is ignored, as `--scope whole` ignores it: the whole text is judged", () => {
     const rs = selftestRule(withFixtures(alpha, { must_fail: [mf("<!-- claims-lint: begin -->\nalpha", ALPHA)], must_pass: [mp("x <!-- claims-lint: end --> y")] }), DEFAULTS);
-    expect(rs.map((x) => x.outcome)).toEqual(["error", "error"]);
-    expect(rs.flatMap((x) => x.errors)).toEqual([
-      '"XX-001 must_fail[0]":1: begin without end',
-      '"XX-001 must_pass[0]":1: marker must be alone on its line',
-    ]);
+    expect(linesOf(rs)).toEqual(["ok XX-001 must_fail[0]", "ok XX-001 must_pass[0]"]);
   });
 
   it("the other fixtures of the rule still run", () => {

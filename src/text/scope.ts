@@ -87,8 +87,8 @@ function isBlank(s: string): boolean {
 }
 
 /** Decide which regions of a file are checked (DESIGN.md 2.1, 2.2, 2.4).
- *  Marker errors are reported in every mode. Of several errors in one file the
- *  one on the earliest line is reported. */
+ *  `whole` ignores markers, broken ones too: the whole file is checked whatever they
+ *  say. In the other modes a marker error is reported, the one on the earliest line. */
 export function findScope(
   source: string,
   opts: { format: Format; mode: ScopeMode; requireMarkers: boolean },
@@ -161,7 +161,7 @@ export function findScope(
     while (at + 1 < lines.length && (lines[at + 1] as SourceLine).start <= m.index) at++;
     errors.push({ line: at + 1, detail: D_UNKNOWN });
   }
-  if (errors.length > 0) {
+  if (errors.length > 0 && opts.mode !== "whole") {
     let best = errors[0] as { line: number; detail: string };
     for (const e of errors) if (e.line < best.line) best = e;
     return { ok: false, code: "NSZ-11", line: best.line, detail: best.detail };

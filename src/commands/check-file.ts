@@ -106,7 +106,8 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
     const probe = source.includes("<!--")
       ? findScope(source, { format: input.format, mode: "auto", requireMarkers: false })
       : sc;
-    kind = probe.ok && probe.used === "markers" ? "whole_markers_ignored" : "whole";
+    // A marker error in the probe means that there is marker text, and it is ignored too.
+    kind = probe.ok && probe.used === "whole" ? "whole" : "whole_markers_ignored";
   }
   const fm = sc.frontMatter === undefined ? null : { first_line: sc.frontMatter.firstLine, last_line: sc.frontMatter.lastLine };
   const scope: ScopeInfo = { mode: kind, ranges: [], front_matter: kind === "markers" ? null : fm };
@@ -170,7 +171,7 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
       const filter = rule.lines;
       let sel: Set<number> = new Set();
       if (filter !== undefined) {
-        sel = selectLines(source, region, input.format, selectorsOf(filter), flat);
+        sel = selectLines(source, region, input.format, selectorsOf(filter), flat, "skip" in filter);
         filterLines.set(rule.id, (filterLines.get(rule.id) ?? 0) + sel.size);
       }
       const r = runRule(rule, checked, {

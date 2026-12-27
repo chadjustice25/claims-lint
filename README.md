@@ -109,7 +109,7 @@ There are two worked examples: [a résumé](examples/jane-doe) and [a product pa
 
 Each limit has a test that fails if it stops being true, so this list cannot go stale quietly.
 
-Three parts of the [design](docs/DESIGN.md) are not built yet: `explain`, `drift` (which reports when the ledger has changed since a rule was approved) and `selftest --mutate` (which breaks each rule on purpose to prove its examples notice). Until then, the `sha256:<...>` values in the example rules are placeholders.
+Three parts of the [design](docs/DESIGN.md) are not built yet: `explain`, `drift` (which reports when the ledger has changed since a rule was approved) and `selftest --mutate` (which breaks each rule on purpose to prove its examples notice). Until then, the `sha256:<...>` values in the example rules are placeholders, and a rule of yours that cites a ledger row needs the same ones.
 
 ## How this was built
 

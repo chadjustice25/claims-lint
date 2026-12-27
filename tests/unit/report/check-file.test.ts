@@ -34,6 +34,27 @@ describe("checkFile: settings reach the engine", () => {
     expect(at(larkspur({ only: ["dated"] }))).toEqual([1]);
     expect(at(larkspur({ skip: ["dated"] }))).toEqual([2]);
   });
+  it("a rule that skips the top block still checks a letter without headings; `only` checks it too", () => {
+    const dash = (lines: { only: ["top_block"] } | { skip: ["top_block"] }): Rule => forbid({ terms: ["world-class"], lines });
+    const letter = "Dear team,\n\nI built a world-class tool, and I test it.\n";
+    for (const format of ["txt", "md"] as const) {
+      const skip = check([dash({ skip: ["top_block"] })], letter, format);
+      expect(skip.findings.map((f) => f.line)).toEqual([3]);
+      expect(skip.filters.map((f) => f.lines)).toEqual([0]);
+      expect(check([dash({ only: ["top_block"] })], letter, format).findings.map((f) => f.line)).toEqual([3]);
+    }
+    const resume = "# World-class Jane\n\n## Work\n\nA world-class tool.\n";
+    expect(check([dash({ skip: ["top_block"] })], resume, "md").findings.map((f) => f.line)).toEqual([5]);
+  });
+  it("T-SCOPE-11: --scope whole checks a file whose markers are broken, and says that it ignored them", () => {
+    const text = "How to mark a text:\n\n```\n<!-- claims-lint: begin -->\n```\n\nA world-class tool.\n";
+    const rule = forbid({ terms: ["world-class"] });
+    const r = check([rule], text, "md", { scope: "whole" });
+    expect([r.errors, r.findings.map((f) => f.line), r.scope?.mode]).toEqual([[], [7], "whole_markers_ignored"]);
+    expect(check([rule], text, "md").errors).toEqual(['"f.md":4: marker inside a code block']);
+    expect(check([rule], "A world-class tool.", "md", { scope: "whole" }).scope?.mode).toBe("whole");
+    expect(check([rule], "A <!-- note --> world-class tool.", "md", { scope: "whole" }).scope?.mode).toBe("whole");
+  });
   it("a filter's line count is the sum over the regions", () => {
     const r = check([larkspur({ only: ["dated"] })], MARKED("Acme, 2019 - 2020.", "Acme, 2020 - 2021.\nAcme, 2021 - 2022."), "md");
     expect(r.filters).toEqual([{ rule: "XX-002", text: "only dated", lines: 3 }]);

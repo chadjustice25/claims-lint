@@ -235,6 +235,18 @@ describe("T-LINES-05: top_block", () => {
     expect(sel("plain\ntext\n", ["top_block"], "md")).toEqual(set(1, 2));
   });
 
+  it("selects nothing for a rule that skips it when no heading ends it, so that no text is skipped whole", () => {
+    const skip = (src: string, format: Format): Set<number> => selectLines(src, whole(src), format, ["top_block"], undefined, true);
+    for (const format of ["md", "txt"] as const) {
+      expect(skip("Dear team,\n\nI build tools, and I test them.\n", format)).toEqual(set());
+    }
+    expect(skip("# Letter\n\nI build tools.\n", "md")).toEqual(set());
+    expect(skip("JANE DOE\nI build tools, and I test them.\n", "txt")).toEqual(set());
+    // A heading ends it: both ways of asking select the same lines.
+    expect(skip("# Jane Doe\nContact\n\n## Work\nx\n", "md")).toEqual(set(1, 2, 3));
+    expect(skip("Jane Doe, engineer.\n\n# Work\nx\n", "md")).toEqual(set(1, 2));
+  });
+
   it("is the name and contact lines of a .txt resume", () => {
     const src = [
       "JANE DOE", // 1 heading (a name in capitals)
