@@ -1,0 +1,5 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-15-lookalike-letter.txt  scope: whole file (no markers found)  segments: 1  words: 4
+  lines: JD-002 only dated: 0 lines
+allowed: 0
+PASS claims-lint: 0 errors, 0 advisory in 1 file (5 rules, 0 allowed)

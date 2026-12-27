@@ -1,0 +1,2 @@
+tests/adversarial/T-ADV-17-status-gate.yaml:4: JD-901: invalid type "status_gate"
+ERROR claims-lint: tests/adversarial/T-ADV-17-status-gate.yaml:4: JD-901: invalid type "status_gate"

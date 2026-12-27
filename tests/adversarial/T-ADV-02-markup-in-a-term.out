@@ -1,0 +1,21 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-02-markup-in-a-term.md  scope: whole file (no markers found)  segments: 4  words: 17
+  lines: JD-002 only dated: 0 lines
+tests/adversarial/T-ADV-02-markup-in-a-term.md:1:5: error JD-001 forbidden term "single-handedly"
+  message: Superlatives the ledger does not support.
+  source:  external "LEDGER.md, section Words she never uses"
+  text:    I **single**-handedly rebuilt it.
+tests/adversarial/T-ADV-02-markup-in-a-term.md:3:37: error JD-001 forbidden term "world-class"
+  message: Superlatives the ledger does not support.
+  source:  external "LEDGER.md, section Words she never uses"
+  text:    Meet [our team](https://example.com/world-class) today.
+tests/adversarial/T-ADV-02-markup-in-a-term.md:5:3: error JD-001 forbidden term "best-in-class"
+  message: Superlatives the ledger does not support.
+  source:  external "LEDGER.md, section Words she never uses"
+  text:    A best&#8209;in&#8209;class pipeline.
+tests/adversarial/T-ADV-02-markup-in-a-term.md:7:12: error JD-001 forbidden term "single-handedly"
+  message: Superlatives the ledger does not support.
+  source:  external "LEDGER.md, section Words she never uses"
+  text:    I wrote it single&shy;-handedly.
+allowed: 0
+FAIL claims-lint: 4 errors, 0 advisory in 1 of 1 files (5 rules, 0 allowed)

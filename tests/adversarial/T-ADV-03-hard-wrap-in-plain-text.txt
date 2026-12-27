@@ -1,0 +1,5 @@
+For two years on the platform team I mentored nine
+engineers, in pairs, every week of the year.
+
+The team at Larkspur asked me to build one best-in-
+class pipeline for the quarterly reports.

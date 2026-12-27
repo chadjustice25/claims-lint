@@ -1,0 +1,3 @@
+command: check tests/adversarial/claim.txt --rules tests/adversarial/T-ADV-08-duplicate-key.yaml
+exit: 3
+last: ERROR claims-lint: tests/adversarial/T-ADV-08-duplicate-key.yaml:6: duplicate key "terms"

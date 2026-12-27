@@ -1,0 +1,3 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+"tests/adversarial/T-ADV-14-empty-after-flattening.md": checked region is empty (lines 4-6)
+ERROR claims-lint: "tests/adversarial/T-ADV-14-empty-after-flattening.md": checked region is empty (lines 4-6)

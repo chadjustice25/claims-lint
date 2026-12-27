@@ -1,0 +1,3 @@
+command: check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
+exit: 1
+last: FAIL claims-lint: 2 errors, 0 advisory in 1 of 1 files (5 rules, 1 allowed)

@@ -6,6 +6,6 @@ Every proper noun in this repository's examples and tests is invented. No real p
 - Larkspur Analytics (an employer)
 - Quillon Talent (a staffing vendor)
 - Wrenfield Labs (a company)
-- AQ-2 (a product)
+- AQ-1 and AQ-2 (products)
 
 Any name added to an example or a test must be added to this list first.

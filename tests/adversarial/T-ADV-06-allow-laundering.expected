@@ -1,0 +1,3 @@
+command: check tests/adversarial/T-ADV-06-allow-laundering.txt --rules examples/jane-doe/rules.yaml
+exit: 1
+last: FAIL claims-lint: 2 errors, 0 advisory in 1 of 1 files (5 rules, 2 allowed)

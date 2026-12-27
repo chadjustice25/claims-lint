@@ -1,0 +1,5 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: examples/jane-doe/samples/letter-with-quoted-posting.md  scope: lines 9-11, 19-22  segments: 5  words: 41
+  lines: JD-002 only dated: 0 lines
+allowed: 0
+PASS claims-lint: 0 errors, 0 advisory in 1 file (5 rules, 0 allowed)

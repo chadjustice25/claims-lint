@@ -1,0 +1,3 @@
+command: check tests/adversarial/claim.txt --rules tests/adversarial/T-ADV-17-status-gate.yaml
+exit: 3
+last: ERROR claims-lint: tests/adversarial/T-ADV-17-status-gate.yaml:4: JD-901: invalid type "status_gate"

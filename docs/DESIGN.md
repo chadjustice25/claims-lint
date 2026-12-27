@@ -170,7 +170,7 @@ Cases the table leaves open are decided as follows:
 - **`approved` without `by`**, or with a blank `by`, is V10, `<id>: approved rule lacks "approved"`.
 - **`near` without `terms`**, or with an empty list, is V05 with the field written `near.terms`: `<id>: "near.terms" must be a non-empty list of terms`.
 - **`against` follows the rule's case setting** (§4.5). On a case-insensitive rule, `against: ["spanish"]` names the `near` term `Spanish`. On a `case: sensitive` rule the two must be spelled the same, and a difference in case is V13.
-- **`regex` under `source.hashes`.** A `regex` key is V05 wherever a rule's own keys are checked. The keys under `source.hashes` are column names: one that `ledger.hash_columns` does not list is V02 whatever it is called, and a listed column may be called `regex`.
+- **`regex` under `source.hashes`.** A `regex` key is V05, with `regex` as the `<field>`, wherever a rule's own keys are checked. The keys under `source.hashes` are column names: one that `ledger.hash_columns` does not list is V02 whatever it is called, and a listed column may be called `regex`.
 - **`ledger.hash_columns`** is a non-empty list of non-blank strings, each listed once. Names are compared exactly as written, so `Status` and `status` are two columns. Anything else, including a name listed twice, is V03 `top level: invalid hash_columns "<value>"` at the list's line. Then no hash is checked against the list: no rule gets a V10 for a missing hash, or a V02 for a key under `source.hashes`. The other `ledger` fields do not change which columns are checked.
 - **V15's "names a different rule"** means that the reason's first word, up to the first space, is a rule id other than the rule's own. `JD-002 forbidden term "x"` in a `JD-001` fixture is V15; `JD-002: x` is not, because its first word ends in a colon.
 
@@ -885,13 +885,13 @@ All output goes to stdout. The last line of stdout is always the result line (§
 
 ```
 claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
-file: samples/bad-resume.md  scope: whole file (no markers found)  segments: 31  words: 402
+file: examples/jane-doe/samples/bad-resume.md  scope: whole file (no markers found)  segments: 16  words: 114
   lines: JD-002 only dated: 3 lines
-samples/bad-resume.md:7:1: error JD-002 "Larkspur" without "Quillon Talent" in the same line
+examples/jane-doe/samples/bad-resume.md:7:1: error JD-002 "Larkspur" without "Quillon Talent" in the same line
   message: A Larkspur résumé header names the staffing vendor.
   source:  ledger row "Larkspur Analytics"
   text:    Larkspur Analytics, Senior Data Engineer, 05/2019 - 03/2023
-samples/bad-resume.md:9:12: advisory JD-003 upper bound 5 stated without a range in "five engineers"
+examples/jane-doe/samples/bad-resume.md:9:12: advisory JD-003 upper bound 5 stated without a range in "five engineers"
   message: Mentoring ceiling is five, stated as a range.
   source:  ledger row "Mentoring"
   text:    - Mentored five engineers on the platform team.
@@ -918,7 +918,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 - `--show-allowed` prints `<path>:<line>:<col>: allowed <allow id> "<text>"` for each masked occurrence, after the file's findings and in the same order.
 - `allowed: <n>` closes each file, `allowed: 0` included, with the entries in the order of the rules file.
 - A count of one is singular (`1 error`, `1 rule`, `1 line`, `in 1 file`); `in 1 of 1 files` keeps the plural.
-- Golden file: `tests/golden/bad-resume.out` (T-OUT-01).
+- This is `tests/golden/bad-resume.out`, byte for byte (T-OUT-01).
 
 ### 5.3 Reason templates (exact; the selftest compares these strings)
 
@@ -1139,7 +1139,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 
 ### 8.2 Adversarial cases (invented to break the engine)
 
-Each is a file under `tests/adversarial/` with an `.expected` file. All use Jane Doe's rules.
+Each is one or more files under `tests/adversarial/`, with an `.expected` file (exit code and last line) and an `.out` file (the whole output). All but 08 and 17, which are rules files themselves, use Jane Doe's rules. T-ADV-09, 10 and 13 need stdin, a generated file and an environment variable, so they are tests in `tests/cli/check.test.ts`.
 
 | ID | Attack | Input (abridged) | The tool must |
 |---|---|---|---|

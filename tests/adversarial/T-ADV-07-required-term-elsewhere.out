@@ -1,0 +1,9 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-07-required-term-elsewhere.txt  scope: whole file (no markers found)  segments: 5  words: 35
+  lines: JD-002 only dated: 1 line
+tests/adversarial/T-ADV-07-required-term-elsewhere.txt:5:1: error JD-002 "Larkspur" without "Quillon Talent" in the same line
+  message: A Larkspur résumé header names the staffing vendor.
+  source:  ledger row "Larkspur Analytics"
+  text:    Larkspur Analytics, Senior Data Engineer, 05/2019 - 03/2023
+allowed: 0
+FAIL claims-lint: 1 error, 0 advisory in 1 of 1 files (5 rules, 0 allowed)

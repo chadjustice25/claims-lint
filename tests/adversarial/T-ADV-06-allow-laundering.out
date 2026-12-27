@@ -1,0 +1,13 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-06-allow-laundering.txt  scope: whole file (no markers found)  segments: 2  words: 11
+  lines: JD-002 only dated: 0 lines
+tests/adversarial/T-ADV-06-allow-laundering.txt:1:1: error JD-004 "Fluent" near "Spanish" (distance 0, limit 6)
+  message: Spanish is conversational.
+  source:  ledger row "Spanish"
+  text:    Fluent Spanish; native English speaker.
+tests/adversarial/T-ADV-06-allow-laundering.txt:2:25: error JD-004 "fluent" near "Spanish" (distance 1, limit 6)
+  message: Spanish is conversational.
+  source:  ledger row "Spanish"
+  text:    Native English speaker, fluent in Spanish.
+allowed: 2 (JD-004-A1 x2)
+FAIL claims-lint: 2 errors, 0 advisory in 1 of 1 files (5 rules, 2 allowed)

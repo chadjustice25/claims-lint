@@ -1,0 +1,16 @@
+schema: claims-lint/v1
+rules:
+  - id: JD-901
+    type: forbid
+    terms: ["world-class"]
+    regex: ["world.class"]
+    severity: error
+    status: approved
+    message: "Superlatives the ledger does not support."
+    source: { kind: external, ref: "LEDGER.md" }
+    approved: { by: "Jane Doe", date: "2026-10-25" }
+    fixtures:
+      must_fail:
+        - { text: "A world-class team.", reason: 'JD-901 forbidden term "world-class"' }
+      must_pass:
+        - { text: "A small team." }

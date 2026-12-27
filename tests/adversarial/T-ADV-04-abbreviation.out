@@ -1,0 +1,9 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-04-abbreviation.txt  scope: whole file (no markers found)  segments: 1  words: 4
+  lines: JD-002 only dated: 0 lines
+tests/adversarial/T-ADV-04-abbreviation.txt:1:1: error JD-004 "Fluent" near "Spanish" (distance 2, limit 6)
+  message: Spanish is conversational.
+  source:  ledger row "Spanish"
+  text:    Fluent, e.g. in Spanish.
+allowed: 0
+FAIL claims-lint: 1 error, 0 advisory in 1 of 1 files (5 rules, 0 allowed)

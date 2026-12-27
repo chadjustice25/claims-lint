@@ -1,0 +1,5 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: examples/jane-doe/samples/clean-cover-letter.md  scope: whole file (no markers found)  segments: 9  words: 102
+  lines: JD-002 only dated: 1 line
+allowed: 1 (JD-004-A1 x1)
+PASS claims-lint: 0 errors, 0 advisory in 1 file (5 rules, 1 allowed)

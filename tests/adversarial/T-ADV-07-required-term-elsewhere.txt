@@ -1,0 +1,7 @@
+Jane Doe
+Summary
+Data engineer, placed at my last job by Quillon Talent.
+Experience
+Larkspur Analytics, Senior Data Engineer, 05/2019 - 03/2023
+- Rebuilt the reporting stack with two colleagues.
+- Joined through Quillon Talent, a staffing vendor.

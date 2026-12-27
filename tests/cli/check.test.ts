@@ -457,7 +457,7 @@ describe("T-EXIT-05 unknown flags and missing arguments are 3, never 2", () => {
 });
 
 describe("T-EXIT-06 an injected fault is 3", () => {
-  it("exits 3 with an internal error, never 1", () => {
+  it("T-ADV-13: a crash exits 3 with an internal error, never 1", () => {
     const dir = workDir();
     write(dir, "ok.txt", "Fine.\n");
     const r = claims(["check", "ok.txt", "--rules", "rules.yaml"], { dir, env: { CLAIMS_LINT_TEST_FAULT: "1" } });

@@ -1,0 +1,25 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: tests/adversarial/T-ADV-05-number-evasion.txt  scope: whole file (no markers found)  segments: 5  words: 21
+  lines: JD-002 only dated: 0 lines
+tests/adversarial/T-ADV-05-number-evasion.txt:1:10: error JD-003 12 exceeds ceiling 5 in "a dozen engineers"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    Mentored a dozen engineers.
+tests/adversarial/T-ADV-05-number-evasion.txt:2:10: error JD-003 5+ exceeds ceiling 5 in "5+ engineers"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    Mentored 5+ engineers.
+tests/adversarial/T-ADV-05-number-evasion.txt:3:10: error JD-003 8 exceeds ceiling 5 in "six to eight engineers"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    Mentored six to eight engineers.
+tests/adversarial/T-ADV-05-number-evasion.txt:4:10: error JD-003 6+ exceeds ceiling 5 in "more than 5 engineers"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    Mentored more than 5 engineers.
+tests/adversarial/T-ADV-05-number-evasion.txt:5:13: error JD-003 6 exceeds ceiling 5 in "6-engineer"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    Mentoring a 6-engineer team.
+allowed: 0
+FAIL claims-lint: 5 errors, 0 advisory in 1 of 1 files (5 rules, 0 allowed)

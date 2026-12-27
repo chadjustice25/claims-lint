@@ -1,0 +1,2 @@
+tests/adversarial/T-ADV-08-duplicate-key.yaml:6: duplicate key "terms"
+ERROR claims-lint: tests/adversarial/T-ADV-08-duplicate-key.yaml:6: duplicate key "terms"

@@ -1,0 +1,12 @@
+claims-lint 1.1.0  rules: examples/wrenfield-aq/rules.yaml  (5 approved run, 0 candidate skipped)
+file: examples/wrenfield-aq/samples/product-page.md  scope: whole file (no markers found)  segments: 13  words: 81
+examples/wrenfield-aq/samples/product-page.md:7:3: error WL-002 13 exceeds ceiling 12 in "Up to 13 hours"
+  message: Battery life is up to 12 hours.
+  source:  ledger row "Battery life"
+  text:    - Up to 13 hours of battery life on one charge.
+examples/wrenfield-aq/samples/product-page.md:16:1: error WL-004 "UL" without "pending" in the same segment
+  message: UL certification is pending, and every mention says so.
+  source:  ledger row "UL certification"
+  text:    UL listed for home use. We will show the certificate here as soon as we have it.
+allowed: 1 (WL-003-A1 x1)
+FAIL claims-lint: 2 errors, 0 advisory in 1 of 1 files (5 rules, 1 allowed)

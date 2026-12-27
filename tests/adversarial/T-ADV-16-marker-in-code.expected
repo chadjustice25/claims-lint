@@ -1,0 +1,3 @@
+command: check tests/adversarial/T-ADV-16-marker-in-code.md --rules examples/jane-doe/rules.yaml
+exit: 3
+last: ERROR claims-lint: "tests/adversarial/T-ADV-16-marker-in-code.md":5: marker inside a code block

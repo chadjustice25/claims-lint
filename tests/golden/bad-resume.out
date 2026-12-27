@@ -1,0 +1,13 @@
+claims-lint 1.1.0  rules: examples/jane-doe/rules.yaml  (5 approved run, 0 candidate skipped)
+file: examples/jane-doe/samples/bad-resume.md  scope: whole file (no markers found)  segments: 16  words: 114
+  lines: JD-002 only dated: 3 lines
+examples/jane-doe/samples/bad-resume.md:7:1: error JD-002 "Larkspur" without "Quillon Talent" in the same line
+  message: A Larkspur résumé header names the staffing vendor.
+  source:  ledger row "Larkspur Analytics"
+  text:    Larkspur Analytics, Senior Data Engineer, 05/2019 - 03/2023
+examples/jane-doe/samples/bad-resume.md:9:12: advisory JD-003 upper bound 5 stated without a range in "five engineers"
+  message: Mentoring ceiling is five, stated as a range.
+  source:  ledger row "Mentoring"
+  text:    - Mentored five engineers on the platform team.
+allowed: 1 (JD-004-A1 x1)
+FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)

@@ -1,0 +1,2 @@
+tests/adversarial/T-ADV-17-regex-key.yaml:6: JD-901: "regex" must be a non-empty list of terms
+ERROR claims-lint: tests/adversarial/T-ADV-17-regex-key.yaml:6: JD-901: "regex" must be a non-empty list of terms
