@@ -16,13 +16,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseDocument } from "yaml";
+import { finish } from "./finish.js";
 
 const name = "term-overlap";
-function finish(code, line) {
-  process.stdout.write(line + "\n");
-  process.exit(code);
-}
-const error = (text) => finish(3, `ERROR ${name}: ${text}`);
+const error = (text) => finish(3, [`ERROR ${name}: ${text}`]);
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, "?");
 
 const args = process.argv.slice(2);
@@ -135,7 +132,9 @@ if (overlaps.length > 0) {
       lines.push(line);
     }
   }
-  for (const l of lines) process.stdout.write(`  ${l}\n`);
-  finish(1, `FAIL ${name}: ${lines.length} term${lines.length === 1 ? "" : "s"} also in the second file (first: ${lines[0]})`);
+  finish(1, [
+    ...lines.map((l) => `  ${l}`),
+    `FAIL ${name}: ${lines.length} term${lines.length === 1 ? "" : "s"} also in the second file (first: ${lines[0]})`,
+  ]);
 }
-finish(0, `PASS ${name}: ${first.length} terms in the first file, none in the second`);
+finish(0, [`PASS ${name}: ${first.length} terms in the first file, none in the second`]);

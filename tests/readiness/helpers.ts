@@ -102,7 +102,8 @@ export function write(dir: string, path: string, text: string): void {
 
 export function copyScripts(dir: string, names: string[]): void {
   mkdirSync(join(dir, "scripts"), { recursive: true });
-  for (const n of names) {
+  // Every .js script ends through finish.js.
+  for (const n of names.some((x) => x.endsWith(".js")) ? [...names, "finish.js"] : names) {
     copyFileSync(join(REPO, "scripts", n), join(dir, "scripts", n));
     chmodSync(join(dir, "scripts", n), 0o755);
   }
@@ -121,6 +122,19 @@ export function runNode(dir: string, script: string, args: string[], env: Record
       encoding: "utf8",
       env: cleanEnv(env),
       timeout: 60000,
+    }),
+  );
+}
+
+/** The output of a script as a reader gets it that starts to read only after a second. */
+export function readSlowly(dir: string, script: string, args: string[]): Result {
+  return result(
+    spawnSync("sh", ["-c", 'node "$0" "$@" | (sleep 1; cat)', join(dir, "scripts", script), ...args], {
+      cwd: tmpdir(),
+      encoding: "utf8",
+      env: cleanEnv({}),
+      timeout: 60000,
+      maxBuffer: 16 * 1024 * 1024,
     }),
   );
 }

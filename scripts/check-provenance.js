@@ -19,13 +19,10 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { finish } from "./finish.js";
 
 const name = "provenance";
-function finish(code, line) {
-  process.stdout.write(line + "\n");
-  process.exit(code);
-}
-const error = (text) => finish(3, `ERROR ${name}: ${text}`);
+const error = (text) => finish(3, [`ERROR ${name}: ${text}`]);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const logs = process.argv.slice(2);
@@ -200,9 +197,11 @@ if (totalCount !== 1) {
 }
 
 if (problems.length > 0) {
-  for (const p of problems) process.stdout.write(`  ${p}\n`);
-  finish(1, `FAIL ${name}: ${problems.length} problem${problems.length === 1 ? "" : "s"} (first: ${problems[0]})`);
+  finish(1, [
+    ...problems.map((p) => `  ${p}`),
+    `FAIL ${name}: ${problems.length} problem${problems.length === 1 ? "" : "s"} (first: ${problems[0]})`,
+  ]);
 }
 const sumA = rows.reduce((a, r) => a + r.attempts, 0);
 const sumT = rows.reduce((a, r) => a + (r.tokens ?? 0), 0);
-finish(0, `PASS ${name}: ${merged.size} orders, ${sumA} attempts, ${sumT} tokens match the log`);
+finish(0, [`PASS ${name}: ${merged.size} orders, ${sumA} attempts, ${sumT} tokens match the log`]);

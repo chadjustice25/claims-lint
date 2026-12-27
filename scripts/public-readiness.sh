@@ -307,11 +307,19 @@ check_log() {
 }
 
 # Runs a node script of this repository and keeps its output in $tmp/run.out.
-# Sets $run_last to the last line and $run_rc to the exit code.
+# Sets $run_last to the last line and $run_rc to the exit code. The two must
+# agree: node itself exits 1 when a script crashes, and that is not a FAIL.
 run_node() {
   node "$@" >"$tmp/run.out" 2>/dev/null
   run_rc=$?
   run_last=$(tail -n 1 "$tmp/run.out")
+  case "$run_rc:$run_last" in
+    "0:PASS "* | "1:FAIL "* | "3:ERROR "*) ;;
+    *)
+      run_last="$1 ended with exit code $run_rc and no result line"
+      run_rc=crash
+      ;;
+  esac
 }
 
 # --- the items -----------------------------------------------------------------

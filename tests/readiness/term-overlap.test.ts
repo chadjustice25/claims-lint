@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPO, copyScripts, linkBuild, remove, runNode, tempDir, write } from "./helpers.js";
+import { REPO, copyScripts, linkBuild, readSlowly, remove, runNode, tempDir, write } from "./helpers.js";
 
 // P5: scripts/term-overlap.js FIRST SECOND, on rules files it writes itself.
 
@@ -169,5 +169,14 @@ describe("P5 term-overlap.js: errors, never a pass", () => {
     const r = runNode(dir, "term-overlap.js", [a, a]);
     expect([r.code, r.last]).toEqual([3, "ERROR term-overlap: dist/text/normalize.js is missing; run npm run build first"]);
     rmSync(dir, { recursive: true });
+  });
+});
+
+describe("P5 term-overlap.js: a slow reader", () => {
+  it("gets the whole output, the result line included", () => {
+    const many = file(rule(`    terms: [${Array.from({ length: 3000 }, (_, i) => `"Larkspur Analytics ${i}"`).join(", ")}]\n`));
+    const r = readSlowly(work, "term-overlap.js", [many, many]);
+    expect(r.lines).toHaveLength(3001);
+    expect(r.last).toMatch(/^FAIL term-overlap: 3000 terms also in the second file /);
   });
 });

@@ -13,6 +13,7 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { finish } from "./finish.js";
 
 const name = "check-deps";
 const APPROVED = [
@@ -29,11 +30,7 @@ const OTHER_RUNTIME_FIELDS = [
 ];
 const BANNED = "(?:node:)?(?:http|https|http2|net|tls|dns|dgram)(?:/[^\"'`\\s]*)?";
 
-function finish(code, line) {
-  process.stdout.write(line + "\n");
-  process.exit(code);
-}
-const error = (text) => finish(3, `ERROR ${name}: ${text}`);
+const error = (text) => finish(3, [`ERROR ${name}: ${text}`]);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -183,7 +180,9 @@ for (const file of files) {
 }
 
 if (problems.length > 0) {
-  for (const p of problems) process.stdout.write(`  ${p}\n`);
-  finish(1, `FAIL ${name}: ${problems.length} problem${problems.length === 1 ? "" : "s"} (first: ${problems[0]})`);
+  finish(1, [
+    ...problems.map((p) => `  ${p}`),
+    `FAIL ${name}: ${problems.length} problem${problems.length === 1 ? "" : "s"} (first: ${problems[0]})`,
+  ]);
 }
-finish(0, `PASS ${name}: ${APPROVED.length} runtime dependencies, ${files.length} source files, no network use found`);
+finish(0, [`PASS ${name}: ${APPROVED.length} runtime dependencies, ${files.length} source files, no network use found`]);

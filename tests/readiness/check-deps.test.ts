@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { REPO, copyScripts, readText, remove, runNode, tempDir, write } from "./helpers.js";
+import { REPO, copyScripts, readSlowly, readText, remove, runNode, tempDir, write } from "./helpers.js";
 
 // T-NET-01 (zero model calls, no network; a partial check, labelled as such in
 // the README) and P11: scripts/check-deps.js. Each case runs the script on a
@@ -24,7 +25,7 @@ function fixture(opts: { pkg?: string[]; lock?: string[]; lockVersions?: Record<
   const dir = join(work, `f${++n}`);
   mkdirSync(dir);
   copyScripts(dir, ["check-deps.js"]);
-  const pkg = { name: "x", private: true, dependencies: deps(opts.pkg ?? APPROVED), devDependencies: { vitest: "1" } };
+  const pkg = { name: "x", private: true, type: "module", dependencies: deps(opts.pkg ?? APPROVED), devDependencies: { vitest: "1" } };
   const lock = {
     name: "x",
     lockfileVersion: 3,
@@ -168,6 +169,22 @@ describe("T-NET-01: network use in src/", () => {
     expect(missed).toEqual([]);
     expect(r.last).toMatch(/^FAIL check-deps: \d+ problems \(first: /);
     expect(wanted.length).toBe(MODULES.length * 2 * FORMS.length + OTHERS.length + 1);
+  });
+
+  it("gives a slow reader the whole output, the result line included", () => {
+    const dir = fixture();
+    write(dir, "src/many.ts", 'import "node:net";\n'.repeat(4000));
+    const r = readSlowly(dir, "check-deps.js", []);
+    expect(r.lines).toHaveLength(4001);
+    expect(r.last).toMatch(/^FAIL check-deps: 4000 problems \(first: /);
+  });
+
+  it("keeps its exit code when the reader goes away before the end", () => {
+    const dir = fixture();
+    write(dir, "src/many.ts", 'import "node:net";\n'.repeat(4000));
+    const script = join(dir, "scripts", "check-deps.js");
+    const r = spawnSync("bash", ["-c", '"$0" "$1" | true; echo "${PIPESTATUS[0]}"', process.execPath, script], { encoding: "utf8" });
+    expect([r.stdout, r.stderr]).toEqual(["1\n", ""]);
   });
 
   it("reports one file per case, so none of the forms passes only because of another", () => {

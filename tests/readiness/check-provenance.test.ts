@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LOG, README, copyScripts, remove, runNode, taskFile, tempDir, write } from "./helpers.js";
+import { LOG, README, copyScripts, readSlowly, remove, runNode, taskFile, tempDir, write } from "./helpers.js";
 
 // P12: scripts/check-provenance.js LOG..., on a README, work orders and logs
 // that it makes itself. The shared fixture has two merged orders and one open.
@@ -186,5 +186,15 @@ describe("P12 check-provenance.js: what it cannot judge is an ERROR", () => {
   it("reads the section only up to the next heading", () => {
     const dir = root(README + "\n## After\n\n| [007](docs/tasks/007-x.md) | X | 5 | 5 |\n");
     expect(run(dir, log(LOG)).code).toBe(0);
+  });
+});
+
+describe("P12 check-provenance.js: a slow reader", () => {
+  it("gets the whole output, the result line included", () => {
+    const row = "| [001](docs/tasks/001-first.md) | First | 1 | 100 |\n";
+    const dir = root(README.replace(row, row.repeat(3001)));
+    const r = readSlowly(dir, "check-provenance.js", [log(LOG)]);
+    expect(r.lines.length).toBeGreaterThan(3000);
+    expect(r.last).toMatch(/^FAIL provenance: 30\d\d problems \(first: order 001: more than one row/);
   });
 });

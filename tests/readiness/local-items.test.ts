@@ -64,6 +64,17 @@ describe("P12 build provenance", () => {
     expect(r.stdout + r.stderr).not.toContain("this is not json");
   });
 
+  it("is an ERROR, not a FAIL or a pass, when the script crashes or gives no result line", () => {
+    for (const [body, code] of [['throw new Error("x");\n', 1], ["\n", 0]] as const) {
+      const dir = variant((d) => write(d, "scripts/check-provenance.js", body));
+      const r = run(dir);
+      expect([r.code, r.last]).toEqual([
+        3,
+        `ERROR public-readiness: P12: scripts/check-provenance.js ended with exit code ${code} and no result line`,
+      ]);
+    }
+  });
+
   it("is an ERROR when scripts/check-provenance.js is missing", () => {
     const dir = variant((d) => rmSync(join(d, "scripts", "check-provenance.js")));
     expect(run(dir).last).toBe("ERROR public-readiness: P12: scripts/check-provenance.js is missing");
