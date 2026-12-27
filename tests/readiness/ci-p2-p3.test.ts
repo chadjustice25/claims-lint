@@ -104,6 +104,18 @@ describe("P3 secrets", () => {
     expect(r.last).toBe("ERROR public-readiness: P3: gitleaks scanned no commit, so nothing was checked");
   });
 
+  it("is an ERROR when gitleaks exits 0 and its report holds something", () => {
+    const fake = join(s.work, "fake-gitleaks1");
+    mkdirSync(fake);
+    writeFileSync(
+      join(fake, "gitleaks"),
+      '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = "-r" ] && out=$2; shift; done\necho "[{}]" > "$out"\necho "3 commits scanned." >&2\nexit 0\n',
+    );
+    chmodSync(join(fake, "gitleaks"), 0o755);
+    const r = ready(s.base, "--ci", { PATH: `${fake}:${NO_GITLEAKS_PATH}` });
+    expect(r.last).toBe("ERROR public-readiness: P3: gitleaks exited 0 but its report is not empty");
+  });
+
   it("is an ERROR for a repository with no commit", () => {
     const dir = join(s.work, "nocommit");
     cloneRepo(s.base, dir);

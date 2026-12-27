@@ -80,6 +80,13 @@ describe("P16 the repository's own prose against the private rules", () => {
     expect(r.stdout + r.stderr).not.toContain("XX-001");
   });
 
+  it("reads docs/DESIGN.md too, and the whole of a file that has markers", () => {
+    const bad = "FAIL public-readiness: P16 the repository's prose has errors against the private rules; run the check yourself to read them";
+    expect(run(variant((d) => write(d, "docs/DESIGN.md", "# design\n\nWe frobnicate it.\n"))).last).toBe(bad);
+    const marked = "\n<!-- claims-lint: begin -->\nClean text.\n<!-- claims-lint: end -->\n\nWe frobnicate it.\n";
+    expect(run(variant((d) => write(d, "README.md", README + marked))).last).toBe(bad);
+  });
+
   it("is an ERROR when claims-lint cannot judge the prose, and prints nothing of the private rules", () => {
     const r = run(s.base, { PRIVATE_RULES: privateRules("xylophone").replace("schema: claims-lint/v1", `schema: nope-${WORD}`) });
     expect([r.code, r.last]).toEqual([

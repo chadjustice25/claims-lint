@@ -55,6 +55,11 @@ describe("ci workflow", () => {
     expect(runs.indexOf(install)).toBeLessThan(runs.indexOf("npm run check"));
   });
 
+  it("leaves out only the readiness check on a pull request, and nothing on a push", () => {
+    const conditional = steps.filter((s) => s.if !== undefined);
+    expect(conditional.map((s) => [s.run, s.if])).toEqual([["scripts/public-readiness.sh --ci", "github.event_name == 'push'"]]);
+  });
+
   it("does not run drift or the mutation check, which do not exist yet", () => {
     for (const r of runs) {
       expect(String(r)).not.toMatch(/\bdrift\b/);

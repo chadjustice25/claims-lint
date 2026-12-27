@@ -121,6 +121,16 @@ describe("P1 README limits and their tests", () => {
     expect([r.code, r.last]).toEqual([3, "ERROR public-readiness: P1: cannot read README.md"]);
   });
 
+  it("looks for a fixture of each of the seven limits that have one", () => {
+    const dir = variant(() => {});
+    const files = ["examples/jane-doe/rules.yaml", "examples/wrenfield-aq/rules.yaml"];
+    const before = files.map((f) => readText(dir, f));
+    for (const n of [1, 2, 3, 4, 5, 8, 9]) {
+      files.forEach((f, i) => write(dir, f, (before[i] as string).replace(new RegExp(`limit: L${n}\\b`, "g"), "limit: L33")));
+      expect(ready(dir, "--ci").last).toBe(`FAIL public-readiness: P1 no known_limits fixture in the example rules names L${n}`);
+    }
+  });
+
   it("fails when no known_limits fixture names L3 (both files without it)", () => {
     const dir = variant((d) => {
       for (const f of ["examples/jane-doe/rules.yaml", "examples/wrenfield-aq/rules.yaml"]) {

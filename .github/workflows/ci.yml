@@ -47,4 +47,7 @@ jobs:
       - run: scripts/expect.sh tests/golden/product-page.expected -- npx --no-install claims-lint check examples/wrenfield-aq/samples/product-page.md --rules examples/wrenfield-aq/rules.yaml
       - run: node scripts/check-deps.js
       - run: gitleaks git --no-banner --redact .
+      # Not on a pull request: GitHub checks out a merge commit there that it makes itself,
+      # with its own identity as the committer, so P7 would always fail.
       - run: scripts/public-readiness.sh --ci
+        if: github.event_name == 'push'

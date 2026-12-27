@@ -137,6 +137,10 @@ utf8_locale() {
   return 1
 }
 
+# git writes a name that is not plain ASCII as escape codes unless
+# core.quotePath is false, and a private word in such a name would be missed.
+git_plain() { git -c core.quotePath=false "$@"; }
+
 # P4 and P6: $1 = item ID, $2 = list file, $3 = fixed|regex.
 # Searches the tracked files, their names, every commit reachable from any ref
 # (patch and message) and the ref names and tag messages. Prints counts.
@@ -153,9 +157,9 @@ scan_private() {
   git ls-files -z >"$tmp/names0" 2>/dev/null || error "$id_g: git ls-files failed"
   [ -s "$tmp/names0" ] || error "$id_g: the repository tracks no file, so there is nothing to search"
   if [ "$mode_g" = fixed ]; then
-    git grep -a -c -i -w -F -f "$list_g" >"$tmp/tree" 2>/dev/null
+    git_plain grep -a -c -i -w -F -f "$list_g" >"$tmp/tree" 2>/dev/null
   else
-    git grep -a -c -E -f "$list_g" >"$tmp/tree" 2>/dev/null
+    git_plain grep -a -c -E -f "$list_g" >"$tmp/tree" 2>/dev/null
   fi
   rc=$?
   case "$rc" in 0 | 1) ;; *) error "$id_g: git grep could not search the tracked files (exit $rc)" ;; esac
@@ -186,7 +190,7 @@ scan_private() {
 
   # Every commit reachable from any ref: its message and its patch, merges
   # against each parent, binary files as text.
-  git log --all --text -p -m --root -U0 --no-color --no-ext-diff --no-textconv \
+  git_plain log --all --text -p -m --root -U0 --no-color --no-ext-diff --no-textconv \
     --format='%x01%H%n%B' >"$tmp/hist" 2>/dev/null
   rc=$?
   [ "$rc" -eq 0 ] || error "$id_g: git log failed (exit $rc)"
@@ -211,7 +215,7 @@ scan_private() {
       git rev-list --all >"$tmp/revs" 2>/dev/null || error "$id_g: git rev-list failed"
       while IFS= read -r line || [ -n "$line" ]; do
         [ -n "$line" ] || continue
-        git show --text -m --root -U0 --no-color --no-ext-diff --no-textconv --format=%B "$line" >"$tmp/one" 2>/dev/null
+        git_plain show --text -m --root -U0 --no-color --no-ext-diff --no-textconv --format=%B "$line" >"$tmp/one" 2>/dev/null
         rc=$?
         [ "$rc" -eq 0 ] || error "$id_g: git show failed (exit $rc)"
         count_in "$tmp/one"
