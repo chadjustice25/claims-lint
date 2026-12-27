@@ -74,8 +74,10 @@ export type ResultWord = "PASS" | "FAIL" | "ERROR";
 export interface RunModel {
   version: string;
   rulesFile: string;
-  /** Approved rules that ran. */
+  /** Approved rules that judged some text: 0 when no file could be judged (`rules_run`). */
   rulesRun: number;
+  /** Approved rules chosen to run, after `--only`; what the header says. */
+  rulesSelected: number;
   /** All approved rules, before `--only`. */
   rulesApproved: number;
   rulesCandidate: number;

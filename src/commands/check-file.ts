@@ -70,6 +70,12 @@ export function checkFile(input: FileInput, cfg: CheckConfig): FileReport {
   // 1. Decode (4.1).
   let source: string;
   if (typeof input.source === "string") {
+    // A text that is already decoded is judged as its bytes would be: a NUL is binary (4.1).
+    const nul = input.source.indexOf("\0");
+    if (nul >= 0) {
+      rep.errors.push(`"${path}": not valid UTF-8 text at byte ${Buffer.byteLength(input.source.slice(0, nul), "utf8")}`);
+      return rep;
+    }
     source = input.source.replace(/\r\n?/g, "\n");
   } else {
     const d = decodeText(input.source);

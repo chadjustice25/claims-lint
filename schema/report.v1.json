@@ -115,7 +115,7 @@
         "allowed": { "$ref": "#/$defs/count" },
         "files": { "$ref": "#/$defs/count" },
         "files_failed": { "$ref": "#/$defs/count" },
-        "rules_run": { "$ref": "#/$defs/count" },
+        "rules_run": { "$ref": "#/$defs/count", "description": "The rules that judged some text; 0 when no file could be judged." },
         "rules_candidate_skipped": { "$ref": "#/$defs/count" },
         "rules_retired_skipped": { "$ref": "#/$defs/count" }
       }

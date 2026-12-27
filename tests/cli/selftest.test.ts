@@ -49,7 +49,8 @@ function agree(r: Run): void {
   const body = r.lines.slice(1, -1);
   const m = /^(PASS|FAIL) claims-lint selftest: (\d+) rules?, (\d+) fixtures?, (\d+) failures?(?: \(first: .*\))?$/.exec(r.last);
   if (m === null) {
-    // Only an ERROR has no counts; anything else here is a line this check cannot read.
+    // An ERROR about a fixture ends with the counts after a `;` (DESIGN.md 6.4); one that stops
+    // the run before any fixture is run has none.
     expect(r.last).toMatch(/^ERROR claims-lint: /);
     expect(r.code).toBe(3);
     return;
@@ -275,20 +276,20 @@ describe("T-SELF-06 and T-NSZ: a fixture that cannot be judged", () => {
         '"XX-001 must_fail[2]": checked region is empty (lines 1-3)',
         `FAIL XX-001 must_pass[0]: expected 0 findings, got 1: 'XX-001 forbidden term "alpha"'`,
         '"XX-001 must_pass[1]": checked region is empty (lines 1-3)',
-        'ERROR claims-lint: "XX-001 must_fail[2]": checked region is empty (lines 1-3) (+1 more error)',
+        'ERROR claims-lint: "XX-001 must_fail[2]": checked region is empty (lines 1-3) (+1 more error); 1 rule, 5 fixtures, 2 failures',
         "",
       ].join("\n"),
     );
   });
 
-  it("one ERROR fixture alone gives the plain ERROR line", () => {
+  it("one ERROR fixture alone gives one ERROR line, with the counts", () => {
     const one = MIXED.replace('        - { text: "---\\ntitle: y\\n---\\n", format: md }\n', "").replace(
       '        - { text: "A beta.", reason: \'XX-001 forbidden term "alpha"\' }\n',
       "",
     );
     const r = selftest(one);
     expect(r.code).toBe(3);
-    expect(r.last).toBe('ERROR claims-lint: "XX-001 must_fail[1]": checked region is empty (lines 1-3)');
+    expect(r.last).toBe('ERROR claims-lint: "XX-001 must_fail[1]": checked region is empty (lines 1-3); 1 rule, 3 fixtures, 1 failure');
   });
 
   it("an ERROR outranks a FAIL, and a FAIL outranks a PASS", () => {

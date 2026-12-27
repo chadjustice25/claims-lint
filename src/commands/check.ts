@@ -1,5 +1,6 @@
-import { readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { extname, resolve } from "node:path";
+import { fstatSync, lstatSync, readFileSync, readlinkSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import type { Stats } from "node:fs";
+import { dirname, extname, isAbsolute, join, sep } from "node:path";
 
 import { jsonReport } from "../report/json.js";
 import { summarize } from "../report/summary.js";
@@ -34,6 +35,8 @@ type Parsed = { ok: true; args: CheckArgs } | { ok: false; message: string };
 
 const SCOPES: readonly string[] = ["auto", "markers", "whole"];
 const STDIN_FORMATS: readonly string[] = ["txt", "md"];
+// Found when the second of the two flags is read (DESIGN.md 5.1).
+const CONFLICT = "--require-markers cannot be used with --scope whole";
 
 // Arguments are read left to right and the first problem is the one reported.
 function parseArgs(argv: string[]): Parsed {
@@ -65,6 +68,7 @@ function parseArgs(argv: string[]): Parsed {
         if (!v.ok) return fail(v.message);
         if (!SCOPES.includes(v.value)) return fail("--scope must be auto, markers or whole");
         scope = v.value as ScopeMode;
+        if (requireMarkers && scope === "whole") return fail(CONFLICT);
         i += 1;
         break;
       }
@@ -92,6 +96,7 @@ function parseArgs(argv: string[]): Parsed {
       }
       case "--require-markers":
         requireMarkers = true;
+        if (scope === "whole") return fail(CONFLICT);
         break;
       case "--split-lines":
         splitLines = true;
@@ -113,7 +118,6 @@ function parseArgs(argv: string[]): Parsed {
     }
   }
   if (rules === undefined) return fail("check needs --rules FILE");
-  if (requireMarkers && scope === "whole") return fail("--require-markers cannot be used with --scope whole");
   return {
     ok: true,
     args: {
@@ -131,24 +135,81 @@ function parseArgs(argv: string[]): Parsed {
   };
 }
 
-function canonical(p: string): string {
+// Where a path leads, also when the file at its end does not exist yet. It is walked one name
+// at a time, as the system does: every symbolic link on the way is followed, one that dangles
+// included, and `..` is taken from the folder a link led to, not from the written path.
+function resolveLoose(p: string, depth = 0): string {
+  let cur = isAbsolute(p) ? sep : realpathSync(process.cwd());
+  const todo = p.split(sep).filter((x) => x !== "" && x !== ".");
+  while (todo.length > 0) {
+    const name = todo.shift() as string;
+    if (name === "..") {
+      cur = dirname(cur);
+      continue;
+    }
+    const next = join(cur, name);
+    let link: string | undefined;
+    try {
+      if (lstatSync(next).isSymbolicLink()) link = readlinkSync(next);
+    } catch {
+      return join(next, ...todo); // nothing there: the rest is taken as written
+    }
+    if (link === undefined) {
+      cur = next;
+    } else if (depth >= 40) {
+      return join(next, ...todo);
+    } else {
+      return resolveLoose([isAbsolute(link) ? "" : cur, link, ...todo].join(sep), depth + 1);
+    }
+  }
+  return cur;
+}
+
+function sameIdentity(x: Stats, y: Stats): boolean {
+  return x.ino !== 0 && x.ino === y.ino && x.dev === y.dev;
+}
+
+function statOf(p: string): Stats | undefined {
   try {
-    return realpathSync(p);
+    return statSync(p);
   } catch {
-    return resolve(p);
+    return undefined;
   }
 }
 
-// Does the path name the same file, through `./`, a symbolic link or a hard link?
+// Does the path name the same file, through `./`, a symbolic link or a hard link? By device and
+// inode where both exist, otherwise by where the path leads.
 function sameFile(a: string, b: string): boolean {
+  const x = statOf(a);
+  const y = statOf(b);
+  if (x !== undefined && y !== undefined) return sameIdentity(x, y);
+  return resolveLoose(a) === resolveLoose(b);
+}
+
+// A file or pipe that a standard stream is open on; a terminal or /dev/null is not one.
+function streamFile(fd: number): Stats | undefined {
   try {
-    const x = statSync(a);
-    const y = statSync(b);
-    if (x.ino !== 0 && x.ino === y.ino && x.dev === y.dev) return true;
+    const s = fstatSync(fd);
+    return s.isCharacterDevice() ? undefined : s;
   } catch {
-    // One of them does not exist: compare the names.
+    return undefined;
   }
-  return canonical(a) === canonical(b);
+}
+
+/** The ERROR of a `--json` path that would damage a file of this run, or undefined (DESIGN.md 5.4). */
+function jsonRefusal(a: CheckArgs, json: string): string | undefined {
+  const overwrite = `--json would overwrite "${json}"`;
+  if (sameFile(json, a.rules) || a.files.some((f) => f !== "-" && sameFile(json, f))) return overwrite;
+  const target = statOf(json);
+  if (target !== undefined) {
+    const stdin = a.files.includes("-") ? streamFile(0) : undefined;
+    if (stdin !== undefined && sameIdentity(stdin, target)) return overwrite;
+    const stdout = streamFile(1);
+    if (stdout !== undefined && sameIdentity(stdout, target)) {
+      return `--json and standard output are the same file "${json}"`;
+    }
+  }
+  return undefined;
 }
 
 function readStdin(): Buffer {
@@ -203,10 +264,8 @@ export const checkCommand: Handler = (argv) => {
 
   // `--json` never overwrites what the run reads, and is refused before anything is read.
   if (a.json !== undefined) {
-    const json = a.json;
-    if (sameFile(json, a.rules) || a.files.some((f) => f !== "-" && sameFile(json, f))) {
-      return oneError(`--json would overwrite "${json}"`);
-    }
+    const refused = jsonRefusal(a, a.json);
+    if (refused !== undefined) return oneError(refused);
   }
 
   // The rules file.
@@ -219,6 +278,7 @@ export const checkCommand: Handler = (argv) => {
     version: readVersion(),
     rulesFile: a.rules,
     rulesRun: 0,
+    rulesSelected: 0,
     rulesApproved: counts.approved,
     rulesCandidate: counts.candidate,
     rulesRetired: counts.retired,
@@ -240,7 +300,7 @@ export const checkCommand: Handler = (argv) => {
     if (!picked.ok) model.errors.push(picked.message);
     else run = picked.rules;
     if (model.errors.length === 0) {
-      model.rulesRun = run.length;
+      model.rulesSelected = run.length;
       if (a.files.length === 0) model.errors.push("no input files");
       else {
         header = true;
@@ -252,6 +312,8 @@ export const checkCommand: Handler = (argv) => {
           splitLines: a.splitLines,
         };
         for (const path of a.files) model.files.push(oneFile(path, a, cfg));
+        // The rules that judged some text: none when no file could be judged.
+        if (model.files.some((f) => f.judged)) model.rulesRun = run.length;
       }
     }
   }

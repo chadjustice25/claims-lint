@@ -41,11 +41,11 @@ describe("T-SELF-06 the result line counts every fixture of the list", () => {
   it("ERROR outranks FAIL: the first error, the others counted, every line printed", () => {
     const rs = [r("fail", "a"), r("error", "b"), r("ok", "c"), r("error", "d")];
     const s = summarizeSelftest(1, rs);
-    expect(s.line).toBe('ERROR claims-lint: "XX-001 b": e (+1 more error)');
+    expect(s.line).toBe('ERROR claims-lint: "XX-001 b": e (+1 more error); 1 rule, 4 fixtures, 1 failure');
     expect(s.code).toBe(3);
     expect(s.lines).toEqual(['FAIL XX-001 a: x', '"XX-001 b": e', "ok XX-001 c", '"XX-001 d": e']);
     const three = summarizeSelftest(1, [r("error", "a"), r("error", "b"), r("error", "c")]);
-    expect(three.line).toBe('ERROR claims-lint: "XX-001 a": e (+2 more errors)');
+    expect(three.line).toBe('ERROR claims-lint: "XX-001 a": e (+2 more errors); 1 rule, 3 fixtures, 0 failures');
   });
 
   it("an error among passes is exit 3, never 0", () => {

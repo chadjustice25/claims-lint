@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI } from "./helpers.js";
+import { CLI, checkReport } from "./helpers.js";
 
 // Each case is NAME.expected (the command, its exit code and its last line, which
 // scripts/expect-all.sh reads too) and NAME.out (the whole of stdout). After a
@@ -16,6 +18,37 @@ const field = (text: string, key: string): string => {
   return line.slice(key.length + 2);
 };
 
+/** The report of a run: valid, and the same result, exit code and counts as the printed result line. */
+function agrees(path: string, status: number | null, stdout: string): void {
+  const last = stdout.trimEnd().split("\n").pop() ?? "";
+  if (!existsSync(path)) {
+    // No report is written when the arguments or the rules file are invalid (DESIGN.md 5.4).
+    expect([status, last.split(" ")[0]]).toEqual([3, "ERROR"]);
+    return;
+  }
+  const run = { code: status, stdout, stderr: "", lines: [], last };
+  const doc = checkReport(path, run) as {
+    result: string;
+    counts: Record<string, number>;
+    errors: string[];
+    files: unknown[];
+  };
+  expect(doc.result).toBe(last.split(" ")[0]);
+  if (doc.result === "ERROR") {
+    expect(doc.errors.length).toBeGreaterThan(0);
+    expect(last).toContain(`ERROR claims-lint: ${doc.errors[0] as string}`);
+    return;
+  }
+  const m = /^(?:PASS|FAIL) claims-lint: (\d+) errors?, (\d+) advisory in (?:(\d+) of )?(\d+) files? \((\d+) rules?, (\d+) allowed\)$/.exec(last);
+  expect(m).not.toBeNull();
+  const [, errors, advisories, failed, files, rules, allowed] = (m as RegExpExecArray).map(Number);
+  expect(doc.counts).toMatchObject({ errors, advisories, files, rules_run: rules, allowed });
+  if (failed !== undefined && !Number.isNaN(failed)) expect(doc.counts["files_failed"]).toBe(failed);
+  else expect(doc.counts["files_failed"]).toBe(0);
+  expect(doc.errors).toEqual([]);
+  expect(doc.files).toHaveLength(files as number);
+}
+
 describe.each(DIRS)("T-OUT-01 the whole output of every case in %s", (dir) => {
   it("has an .out file for each .expected file, and no other", () => {
     expect(names(dir, ".out")).toEqual(names(dir, ".expected"));
@@ -23,7 +56,12 @@ describe.each(DIRS)("T-OUT-01 the whole output of every case in %s", (dir) => {
 
   it.each(names(dir, ".expected"))("%s", (name) => {
     const expected = readFileSync(`${dir}/${name}.expected`, "utf8");
-    const r = spawnSync(process.execPath, [CLI, ...field(expected, "command").split(" ")], { encoding: "utf8" });
+    // T-OUT-06 (C-F28): a `check` run also writes its JSON report, which is checked against the
+    // schema and against what was printed. The .expected file keeps the command as a reader runs it.
+    const argv = field(expected, "command").split(" ");
+    const report = argv[0] === "check" ? join(mkdtempSync(join(tmpdir(), "claims-lint-golden-")), "report.json") : undefined;
+    const r = spawnSync(process.execPath, [CLI, ...argv, ...(report === undefined ? [] : ["--json", report])], { encoding: "utf8" });
+    if (report !== undefined) agrees(report, r.status, r.stdout);
     expect(r.stdout).toBe(readFileSync(`${dir}/${name}.out`, "utf8"));
     expect(r.stdout.trimEnd().split("\n").pop()).toBe(field(expected, "last"));
     expect(r.stderr).toBe("");

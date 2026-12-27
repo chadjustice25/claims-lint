@@ -41,6 +41,7 @@ function model(files: FileReport[], o: Partial<RunModel> = {}): RunModel {
     version: "1.1.0",
     rulesFile: "r.yaml",
     rulesRun: 5,
+    rulesSelected: 5,
     rulesApproved: 5,
     rulesCandidate: 0,
     rulesRetired: 0,

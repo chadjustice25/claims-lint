@@ -47,13 +47,17 @@ function fileLines(f: FileReport, showAllowed: boolean, out: string[]): void {
 export function textLines(m: RunModel, header: boolean): string[] {
   const out: string[] = [];
   if (header) {
-    const run = m.onlyGiven ? `${m.rulesRun} of ${m.rulesApproved}` : `${m.rulesApproved}`;
+    const run = m.onlyGiven ? `${m.rulesSelected} of ${m.rulesApproved}` : `${m.rulesApproved}`;
     const retired = m.rulesRetired > 0 ? `, ${m.rulesRetired} retired skipped` : "";
     out.push(
       `claims-lint ${m.version}  rules: ${m.rulesFile}  (${run} approved run, ${m.rulesCandidate} candidate skipped${retired})`,
     );
   }
   for (const f of m.files) fileLines(f, m.showAllowed, out);
+  // Each error that is not about a file has a line of its own after the files, so that
+  // nothing stands behind `(+1 more error)` unexplained. A single error is the result line.
+  const total = m.files.reduce((n, f) => n + f.errors.length, 0) + m.errors.length;
+  if (total > 1) out.push(...m.errors);
   return out;
 }
 

@@ -47,14 +47,16 @@ export function summarizeSelftest(rulesRun: number, results: FixtureResult[]): C
   const lines = results.flatMap((r) => r.lines);
   const errors = results.flatMap((r) => r.errors);
   const failed = results.filter((r) => r.outcome === "fail");
-  if (errors.length > 0) {
-    return { lines, line: errorLine(errors), code: 3 };
-  }
-  const head = [
-    `claims-lint selftest: ${plural(rulesRun, "rule", "rules")}`,
+  const counts = [
+    plural(rulesRun, "rule", "rules"),
     plural(results.length, "fixture", "fixtures"),
     plural(failed.length, "failure", "failures"),
   ].join(", ");
+  // An ERROR about a fixture ends with the counts too, after a `;` (DESIGN.md 5.6, 6.4).
+  if (errors.length > 0) {
+    return { lines, line: `${errorLine(errors)}; ${counts}`, code: 3 };
+  }
+  const head = `claims-lint selftest: ${counts}`;
   const first = failed[0];
   if (first === undefined) return { lines, line: `PASS ${head}`, code: 0 };
   return { lines, line: `FAIL ${head} (first: ${first.rule} ${first.name})`, code: 1 };
