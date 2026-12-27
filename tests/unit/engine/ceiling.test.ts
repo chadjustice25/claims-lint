@@ -180,6 +180,38 @@ describe("T-CEIL-02: a number phrase cut by a segment boundary", () => {
   });
 });
 
+describe("T-CEIL-02: a year is not a count", () => {
+  const r = ceiling({ id: "XX-003", nouns: ["engineers", "homes", "customers"], max: 5, bare: "advisory" });
+  const got = (text: string) => run(r, text).findings.map((f) => f.reason);
+  it("years and dates beside a noun give no finding", () => {
+    for (const t of [
+      "In 2019, mentored engineers.",
+      "From 2019 I mentored engineers.",
+      "Since 2019 engineers have asked.",
+      "From 2019 to 2023 mentored engineers.",
+      "2019-2023: mentored engineers.",
+      "May 2019 - March 2023 engineers",
+      "12/2019 mentored engineers",
+      "2019 - Present, engineers",
+    ]) expect(got(t), t).toEqual([]);
+  });
+  it("the count beside a year is still judged", () => {
+    expect(got("In 2019, mentored nine engineers.")).toEqual(['XX-003 9 exceeds ceiling 5 in "nine engineers"']);
+    expect(got("In 2019 9 engineers joined.")).toEqual(['XX-003 9 exceeds ceiling 5 in "9 engineers"']);
+  });
+  it("a number that could be a year is a count when its noun comes straight after it", () => {
+    expect(got("Installed in 2000 homes.")).toEqual(['XX-003 2000 exceeds ceiling 5 in "2000 homes"']);
+    expect(got("Heard from 2019\nengineers there, over a long and very busy year.")).toEqual([
+      'XX-003 2019 exceeds ceiling 5 in "2019 engineers"',
+    ]);
+    expect(got("Served 1900 to 2000 customers.")).toEqual(['XX-003 2000 exceeds ceiling 5 in "1900 to 2000 customers"']);
+    expect(got("Served 2019 customers.")).toEqual(['XX-003 2019 exceeds ceiling 5 in "2019 customers"']);
+  });
+  it("known limit L5: with a word between them it is read as a year", () => {
+    expect(got("Installed in 2000 private homes.")).toEqual([]);
+  });
+});
+
 describe("T-CEIL-02: gap_words", () => {
   it("the first noun after the number is the one that counts, the longest when two start together", () => {
     const r = ceiling({ id: "XX-003", nouns: ["engineers", "engineers and managers"], max: 5, gap: 0 });

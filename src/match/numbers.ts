@@ -1,3 +1,4 @@
+import { MONTH } from "../text/months.js";
 import type { Span } from "../text/types.js";
 
 // Number expressions (DESIGN.md 4.10). Pure: no file access, no output.
@@ -9,6 +10,10 @@ export interface NumberExpr extends Span {
   value: string;
   range: boolean;
   open: boolean;
+  /** Set when the number is a year or a date, which is not a count. `likely` is one that
+   *  could be a count too ("in 2000 homes", "1900 to 2000 customers"): it is one when the
+   *  noun comes straight after it. */
+  year?: "certain" | "likely";
 }
 
 // ---- decimal strings ------------------------------------------------------
@@ -110,6 +115,7 @@ interface Tok {
 const RUN = /[\p{L}\p{M}\p{N}]+/gu;
 const ALNUM = /[\p{L}\p{M}\p{N}]/uy;
 const FRACTION_SLASH = "\u2044";
+const MONTH_WORD = new RegExp(`^${MONTH}$`, "i");
 
 function isDigit(c: string | undefined): boolean {
   return c !== undefined && c >= "0" && c <= "9";
@@ -211,6 +217,80 @@ interface Expr {
   open: boolean;
   /** A bare number: no range, no open-ended suffix. */
   plain: boolean;
+}
+
+/** The number tokens that are years or parts of dates (DESIGN.md 4.10, "Years"). */
+function findYears(
+  text: string,
+  toks: Tok[],
+  ws: (from: number, to: number) => boolean,
+): Map<number, "certain" | "likely"> {
+  const out = new Map<number, "certain" | "likely">();
+  const word = (k: number): string => (toks[k]?.kind === "word" ? (toks[k] as Tok).w : "");
+  const spaced = (k: number): boolean => ws((toks[k] as Tok).e, (toks[k + 1] as Tok).s);
+  const size = (k: number): number => (toks[k] as Tok).e - (toks[k] as Tok).s;
+  const isYear = (k: number): boolean => {
+    const t = toks[k];
+    return t?.kind === "num" && t.whole && size(k) === 4 && (t.v.startsWith("19") || t.v.startsWith("20"));
+  };
+  /** One or two digits with a `/` straight after them, and a number straight after that. */
+  const slashed = (k: number): boolean => {
+    const t = toks[k];
+    const n = toks[k + 1];
+    return t?.kind === "num" && t.whole && size(k) <= 2 && text[t.e] === "/" && n?.kind === "num" && n.s === t.e + 1;
+  };
+  /** The last token of the date that starts at k (`2019`, `May 2019`, `05/2019`, `12/05/2019`), or -1. */
+  const dateAt = (k: number): number => {
+    if (isYear(k)) return k;
+    if (isYear(k + 1)) {
+      if (slashed(k)) return k + 1;
+      if (MONTH_WORD.test(word(k))) {
+        const e = (toks[k] as Tok).e;
+        if (ws(text[e] === "." ? e + 1 : e, (toks[k + 1] as Tok).s)) return k + 1;
+      }
+    }
+    return slashed(k) && slashed(k + 1) && isYear(k + 2) ? k + 2 : -1;
+  };
+  const mark = (a: number, b: number, how: "certain" | "likely" = "certain"): void => {
+    for (let i = a; i <= b; i++) if (how === "certain" || !out.has(i)) out.set(i, how);
+  };
+
+  for (let k = 0; k < toks.length; k++) {
+    const last = dateAt(k);
+    if (last === -1) continue;
+    if (last > k) mark(k, last);
+    const before = k > 0 && spaced(k - 1) ? word(k - 1) : "";
+    // The other end of a range: after a dash, after `to`, or after the `and` of `between`.
+    const nx = toks[last + 1];
+    if (nx !== undefined) {
+      const gap = text.slice((toks[last] as Tok).e, nx.s);
+      const joint = word(last + 1);
+      let far = -1;
+      if (/^\s*[-\u2013\u2014]\s*$/u.test(gap)) far = last + 1;
+      else if (joint === "to" || (joint === "and" && before === "between")) {
+        if (toks[last + 2] !== undefined && spaced(last) && spaced(last + 1)) far = last + 2;
+      }
+      const end = far === -1 ? -1 : dateAt(far);
+      if (end !== -1) {
+        // Two bare years with no space around the dash, or with a word between them, read as
+        // a range of counts too. A date on either side, or a dash with spaces, does not.
+        const bare = last === k && end === far && (far > last + 1 || gap.length === 1);
+        mark(k, last, bare ? "likely" : "certain");
+        mark(far, end, bare ? "likely" : "certain");
+      } else if (far !== -1 && (word(far) === "present" || word(far) === "current")) {
+        mark(k, last);
+      } else if (far === last + 1 && gap.length === 1 && nx.kind === "num" && nx.whole && size(far) === 2) {
+        // 2019-20
+        if (nx.v > (toks[last] as Tok).v.slice(2)) {
+          mark(k, far, "likely");
+        }
+      }
+    }
+    if (before === "since" || before === "until" || before === "during") mark(k, last);
+    if (before === "in" || before === "from") mark(k, last, "likely");
+    k = last;
+  }
+  return out;
 }
 
 /** Every number expression of the text (DESIGN.md 4.10), in order, none overlapping. */
@@ -353,8 +433,24 @@ export function findNumbers(text: string): NumberExpr[] {
     return { n: a.n + e.n, end: e.end, v: a.v, range: false, open: e.open, plain: !e.open };
   };
 
+  const years = findYears(text, toks, ws);
+  /** An expression is a year when each of its numbers is. */
+  const yearOf = (k: number, n: number): NumberExpr["year"] => {
+    let y: NumberExpr["year"];
+    for (let i = k; i < k + n; i++) {
+      if ((toks[i] as Tok).kind !== "num") continue;
+      const m = years.get(i);
+      if (m === undefined) return undefined;
+      if (y !== "likely") y = m;
+    }
+    return y;
+  };
+
   const emit = (k: number, n: number, end: number, v: string, range: boolean, open: boolean): number => {
-    out.push({ start: (toks[k] as Tok).s, end, value: v, range, open });
+    const e: NumberExpr = { start: (toks[k] as Tok).s, end, value: v, range, open };
+    const y = open ? undefined : yearOf(k, n);
+    if (y !== undefined) e.year = y;
+    out.push(e);
     return k + n;
   };
 

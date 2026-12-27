@@ -21,7 +21,8 @@ function expected(text: string, want: Row[1]): NumberExpr[] {
 function table(rows: Row[]): void {
   for (const [text, want] of rows) {
     it(JSON.stringify(text), () => {
-      expect(findNumbers(text)).toEqual(expected(text, want));
+      // Whether a number is a year has a table of its own, "years and dates are marked".
+      expect(findNumbers(text).map(({ year: _, ...n }) => n)).toEqual(expected(text, want));
     });
   }
 }
@@ -180,6 +181,66 @@ describe("T-NUM: negated bounds, and a range with `or more`", () => {
     ["3 to 5 or 9", [["3 to 5", "5", true, false], ["9", "9", false, false]]],
     ["3 to 5, or more", one("3 to 5", "5", true)],
   ]);
+});
+
+describe("T-NUM: years and dates are marked", () => {
+  const years = (text: string): string[] =>
+    findNumbers(text).map((n) => `${text.slice(n.start, n.end)}: ${n.year ?? "count"}`);
+  const rows: [string, string[]][] = [
+    // A year for certain: a word, a month, a slash or a date range says so.
+    ["since 2019", ["2019: certain"]],
+    ["Until 1999", ["1999: certain"]],
+    ["during 2019", ["2019: certain"]],
+    ["May 2019", ["2019: certain"]],
+    ["Sept. 2019", ["2019: certain"]],
+    ["05/2019", ["05: certain", "2019: certain"]],
+    ["12/05/2019", ["12: certain", "05: certain", "2019: certain"]],
+    ["2019 - 2023", ["2019: certain", "2023: certain"]],
+    ["2019 \u2013 Present", ["2019: certain"]],
+    ["2019 to current", ["2019: certain"]],
+    ["2018 - Feb 2019", ["2018: certain", "2019: certain"]],
+    ["2018-Feb 2019", ["2018: certain", "2019: certain"]],
+    ["from May 2019", ["2019: certain"]],
+    // A year unless its noun comes straight after it.
+    ["2019-2023 to Present", ["2019-2023: likely"]],
+    ["in 2019", ["2019: likely"]],
+    ["From\n2019", ["2019: likely"]],
+    ["2019-2023", ["2019-2023: likely"]],
+    ["from 2019 to 2023", ["from 2019 to 2023: likely"]],
+    ["between 2019 and 2023", ["between 2019 and 2023: likely"]],
+    ["2019-20", ["2019-20: likely"]],
+    // Counts.
+    ["2019 engineers", ["2019: count"]],
+    ["by 2019 engineers", ["2019: count"]],
+    ["in 2,019", ["2,019: count"]],
+    ["in 2019.5", ["2019.5: count"]],
+    ["in 2019+", ["2019+: count"]],
+    ["in 2019 or more", ["2019 or more: count"]],
+    ["in 1899 to 2100", ["1899 to 2100: count"]],
+    ["in 02019", ["02019: count"]],
+    ["since over 2000", ["over 2000: count"]],
+    ["from 5 to 2019", ["from 5 to 2019: count"]],
+    ["2019 - 5", ["2019: count", "5: count"]],
+    ["05/2019 - 5 engineers", ["05: certain", "2019: certain", "5: count"]],
+    ["2019-15", ["2019-15: count"]],
+    ["2019 and 2023", ["2019: count", "2023: count"]],
+    ["5/12", ["5: count", "12: count"]],
+    ["120/2019", ["120: count", "2019: count"]],
+    ["in 2019 or 5", ["2019 or 5: count"]],
+    ["May 12", ["12: count"]],
+    ["May\n\n2019", ["2019: count"]],
+    ["Mayor 2019", ["2019: count"]],
+    ["within 2019", ["2019: count"]],
+  ];
+  for (const [text, want] of rows) it(JSON.stringify(text), () => expect(years(text)).toEqual(want));
+  it("long repeated dates take linear time", () => {
+    const t0 = performance.now();
+    for (const u of ["in 2019 ", "2019 - ", "2019-", "05/", "05/2019 ", "May 2019 to ", "between 2019 and "]) {
+      findNumbers(u.repeat(20_000));
+    }
+    findNumbers(`2019${" ".repeat(200_000)}2019`);
+    expect(performance.now() - t0).toBeLessThan(5_000);
+  });
 });
 
 describe("T-NUM: edges, hyphenated words and units", () => {

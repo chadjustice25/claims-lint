@@ -129,7 +129,7 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
   const findings: Finding[] = [];
   const reported: Span[] = [];
   for (const n of numbersOf(t, ix)) {
-    if (!opts.counts(t.lineOf(n.start))) continue;
+    if (n.year === "certain" || !opts.counts(t.lineOf(n.start))) continue;
     const seg = segOf(ix, n.start);
     let classes: number[] = [-1];
     if (rule.near !== undefined) {
@@ -141,6 +141,8 @@ export function runCeiling(rule: CeilingRule, t: Checked, opts: RuleOptions): Ru
       if (noun !== undefined) break;
     }
     if (noun === undefined) continue;
+    // "In 2019, mentored engineers" names a year; "in 2000 homes" counts homes.
+    if (n.year === "likely" && text.slice(n.end, noun.start).trim() !== "") continue;
     const f = decide(rule, n, noun, text, maxStr);
     if (f === undefined) continue;
     findings.push(f);

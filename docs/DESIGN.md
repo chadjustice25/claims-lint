@@ -26,7 +26,7 @@ Stated in the README under `## What this does not do`. L1 to L5, L8 and L9 are e
 - L2. It does not understand negation. "I am not fluent in Spanish" fires the same rule as "I am fluent in Spanish".
 - L3. It does not follow references across sentences. "I speak Spanish. I am fluent." passes.
 - L4. It does not recognise paraphrase or synonyms ("by myself" is not "single-handedly").
-- L5. It does not parse vague quantities ("many engineers", "a large team", "all-day"), currency amounts or magnitude suffixes ("$2M", "5k users").
+- L5. It does not parse vague quantities ("many engineers", "a large team", "all-day"), currency amounts or magnitude suffixes ("$2M", "5k users"), and it takes some counts from 1900 to 2099 for years ("in 2000 private homes").
 - L6. It reads `.txt`, `.md` and stdin only. `.docx` and `.pdf` are converted outside the tool (T-NSZ-07).
 - L7. No model calls, no network, no telemetry, no rewriting (T-NET-01, a partial check, labelled as such).
 - L8. It does not detect lookalike letters: a Cyrillic "о" inside a Latin word defeats a term (T-ADV-15).
@@ -808,6 +808,16 @@ Known consequences, in both directions. A real sentence that ends with a listed 
 
 The longest form wins, and no two number expressions overlap. The words of a form belong to it, so the phrase of "more than 5 engineers" starts at "more". `not` reads as `no` does (`not more than A`). Between its words stands one run of whitespace, as in a term (§4.4). Each segment is read on its own, so a form never runs into the next one: when "up to" ends a line and "12 engineers" is a heading line below it (§2.5), 12 is the number. A range that ends in `+` or `or more` (`3-5+`, `three to five or more`) is open-ended with its larger value, and an open-ended or up-to word before a range changes nothing: the range is read. `thousand`, `million` and larger words are ordinary words (L5).
 
+**Years.** A year is not a count, so "In 2019, mentored five engineers" is judged on the 5 alone. A year is a whole number from 1900 to 2099 written as four digits, with no `+`, `or more` or other form around it (T-NUM, T-CEIL-02):
+
+| Never a count | A count only when its `nouns` term comes straight after it |
+|---|---|
+| after `since`, `until` or `during` | after `in` or `from`: "in 2019, engineers" is a year, "in 2000 homes" a count |
+| after a month name (`May 2019`), or in a date with slashes (`05/2019`, `12/05/2019`), whose day and month are no counts either | in a range of two years written as a range of counts would be: `2019-2023`, `2019 to 2023`, `between 2019 and 2023`, `2019-20` |
+| in a range with a date, `Present` or `Current` on the other side, or with spaces around the dash (`2019 - 2023`) | |
+
+A year with none of these beside it is a count: "2019 engineers". A real count that reads as a year is missed when a word stands before its noun ("in 2000 private homes"); that is part of limit L5.
+
 **Counting a match:** a number expression followed by a `nouns` term with at most `gap_words` words between them, in the same segment. The first unmasked `nouns` occurrence after the number is the one that counts, the longest when two start together. If `near` is set, a `near` term must also be within `near.words` of the number expression in the same segment, or the count is not judged (T-CEIL-03).
 
 **Numbers inside hyphenated words.** A word such as `6-engineer`, `12-developer`, `8-data-engineers` or `fourteen-hour` is also read part by part: when its first part is a number expression and a later part is a `nouns` term, it counts, with the parts between as gap words. The parts of a hyphenated word that stand between a number and its noun are gap words wherever they are: "6-person data-engineers" has two. A rule lists singular and plural nouns (`engineer`, `engineers`), because there is no stemming (T-NUM).
@@ -1111,7 +1121,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 | forbid | T-FORBID-01 to 04 | single term; near both directions; nearest near term reported; one finding per anchor |
 | allow | T-ALLOW-01 to 06 | masking passes (01); laundering still fails (02, same as T-ADV-06); partial overlap masks nothing (03); counts and `--show-allowed` (04); allow follows the rule's case (05); `against` leaves other `near` terms firing on a masked anchor (06) |
 | require_with | T-REQ-01 to 05 | each window kind (`line`, `segment`, `paragraph`); two groups; one finding per window; a `with` term on a filtered-out line still counts (04); term outside window fails (05, same as T-ADV-07) |
-| ceiling | T-CEIL-01 to 06 and T-NUM | decision rules 1 to 4; `near` context required (03); `gap_words`; known limit L5 (06). T-NUM: one row per form in §4.10, including `twenty-five`, `half a dozen`, `3-12`, `8+`, `more than 4`, `up to 5`, `between 3 and 5`, `1,200`, the hyphenated words `6-engineer`, `12-developer`, `8-data-engineers`, `fourteen-hour`, the decimals `12.5`, `1,200.5` and `0.30` (equal to `0.3`), `over 99.9` (100.0+), `40%`, `30.5 percent`, `31 per cent`, and a sentence-final `12 hours.` read as 12 |
+| ceiling | T-CEIL-01 to 06 and T-NUM | decision rules 1 to 4; `near` context required (03); `gap_words`; known limit L5 (06). T-NUM: one row per form in §4.10, including `twenty-five`, `half a dozen`, `3-12`, `8+`, `more than 4`, `up to 5`, `between 3 and 5`, `1,200`, the hyphenated words `6-engineer`, `12-developer`, `8-data-engineers`, `fourteen-hour`, the decimals `12.5`, `1,200.5` and `0.30` (equal to `0.3`), `over 99.9` (100.0+), `40%`, `30.5 percent`, `31 per cent`, a sentence-final `12 hours.` read as 12, and the years of §4.10 |
 | Output | T-OUT-01 to 07 | golden stdout and last line (01); header line (02); hidden characters shown (03); dedup (04); byte-identical reruns, paths printed as given (05); JSON validates against schema (06); `explain` output and the `--version` result line (07) |
 | Exit codes | T-EXIT-01 to 08 | 0, 1, 3 cases (01 to 03); ERROR outranks FAIL with findings still printed (04); unknown flag is 3 (05); injected fault is 3 (06); `--strict` (07); advisory-only run is 0 (08) |
 | Selftest | T-SELF-01 to 06 | meta files (01); each failure message (02 to 04); known_limits flip (05); counts printed (06) |
