@@ -878,7 +878,7 @@ All output goes to stdout. The last line of stdout is always the result line (§
   - `<flag>=<value>` is an unknown flag.
   - Each of these errors exits 3.
 - `check` reads its arguments first, then the rules file, then `--only`, then the files in the order given. A problem in one of the first three stops the run. A problem with a file does not stop the others (§5.5).
-- `--scope` and `--stdin-format` take only the values shown: `ERROR claims-lint: --scope must be auto, markers or whole`, `ERROR claims-lint: --stdin-format must be txt or md`. A second `-` gives `ERROR claims-lint: check takes one -`.
+- `--scope` and `--stdin-format` take only the values shown: `ERROR claims-lint: --scope must be auto, markers or whole`, `ERROR claims-lint: --stdin-format must be txt or md`. A second `-` gives `ERROR claims-lint: check takes one -`. `--require-markers` with `--scope whole` asks for two different things and is an error too: `--require-markers cannot be used with --scope whole`.
 - Every ID of `--only` must name a rule the command runs, so a mistyped ID is never skipped in silence (NSZ-10).
 
 ### 5.2 `check` text output
@@ -903,7 +903,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 - Lines and columns are 1-based; a column counts characters (Unicode code points, so an emoji such as U+1F600 is one) of the original line. A finding is located at its primary occurrence: the anchor term, the first `when` term in the failing window, or the start of the number expression.
 - `text:` shows the original source line without the whitespace around it, with invisible characters written as `<U+200B>` (T-OUT-03): those that §4.2 deletes, every space separator but U+0020, U+2028, U+2029, and U+0080 to U+009F. A line of more than 160 characters is cut to 160, starting at most 40 before the finding, with `...` at each cut end.
 - `source:` is `ledger row "<row>"` or `external "<ref>"`.
-- The first line counts the rules: `(5 approved run, 0 candidate skipped)`, and with `--only` `(2 of 5 approved run, 0 candidate skipped)`.
+- The first line counts the rules: `(5 approved run, 0 candidate skipped)`, and with `--only` `(2 of 5 approved run, 0 candidate skipped)`. When the file holds retired rules, `, <n> retired skipped` follows.
 - The `file:` line gives the scope as one of these, then the segment and word counts of all its regions together (T-OUT-02):
 
 | Scope | Printed |
@@ -914,7 +914,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 | either whole-file form, with front matter | the same, then `, front matter lines 1-5 excluded` |
 
 - One `  lines:` line follows for each rule with a filter, in the order of the rules file: `  lines: <id> only <selectors>: <n> lines`, or `skip` for `only`, the selectors joined with `, ` and a section written `section "<heading>"`.
-- An ERROR about a file is printed as a line of its own where the file's output would stand, and the result line repeats the first one.
+- An ERROR about a file is printed as a line of its own, without `ERROR claims-lint:`, where the file's output would stand, and the result line repeats the first one. When one region of a file is empty, its other regions are still checked and printed.
 - `--show-allowed` prints `<path>:<line>:<col>: allowed <allow id> "<text>"` for each masked occurrence, after the file's findings and in the same order.
 - `allowed: <n>` closes each file, `allowed: 0` included, with the entries in the order of the rules file.
 - A count of one is singular (`1 error`, `1 rule`, `1 line`, `in 1 file`); `in 1 of 1 files` keeps the plural.
@@ -932,7 +932,7 @@ FAIL claims-lint: 1 error, 1 advisory in 1 of 1 files (5 rules, 1 allowed)
 
 ### 5.4 JSON report (`--json PATH`)
 
-Written to a file, so stdout and its last line stay the same in every mode. Shape: `{tool, version, rules_file, result, exit_code, counts: {errors, advisories, allowed, files, files_failed}, files: [{path, scope: {mode, ranges}, segments, words, findings: [{rule, severity, line, col, end_line, end_col, reason, message, source}], allowed: [{allow_id, rule, line, col}]}], errors: [string]}`. Schema file: `schema/report.v1.json`; T-OUT-06 validates every golden run's JSON against it. It is written for every run whose arguments and rules file are valid, ERROR runs included. `end_line` and `end_col` are the position just after the last character. `source` is `{kind, row}` or `{kind, ref}`. A path that names the rules file or an input file is refused before anything is read from it or written: `--json would overwrite "<path>"`.
+Written to a file, so stdout and its last line stay the same in every mode. Shape: `{tool, version, rules_file, result, exit_code, counts: {errors, advisories, allowed, files, files_failed, rules_run, rules_candidate_skipped, rules_retired_skipped}, files: [{path, scope: {mode, ranges, front_matter}, segments, words, filters: [{rule, filter, lines}], findings: [{rule, severity, line, col, end_line, end_col, reason, message, source}], allowed: [{allow_id, rule, line, col}]}], errors: [string]}`. Schema file: `schema/report.v1.json`; T-OUT-06 validates every golden run's JSON against it. It is written for every run whose arguments and rules file are valid, ERROR runs included. `scope.mode` is `whole_no_markers`, `whole`, `whole_markers_ignored` or `markers`. A file that could not be judged at all has no entry in `files`; its message is in `errors`. `end_line` and `end_col` are the position just after the last character. `source` is `{kind, row}` or `{kind, ref}`. A path that names the rules file or an input file is refused before anything is read from it or written: `--json would overwrite "<path>"`.
 
 ### 5.5 Exit codes and precedence
 

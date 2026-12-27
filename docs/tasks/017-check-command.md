@@ -1,5 +1,5 @@
 # 017-check-command (milestone M1)
-**Status:** open · **Branch:** `task/017-check-command`
+**Status:** merged · **Branch:** `task/017-check-command`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "017-check-command",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/017-check-command",
  "owns": [
@@ -124,7 +124,14 @@ Name each test with its ID from §8.1. Tests in `tests/cli/` spawn the built com
 - `explain`, `drift` and `--mutate`: they stay an unknown command or flag.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `491b553` (worker) and `8dd2799` (orchestrator, tests only), fast-forward on `315c6f5`. Attempt 1 passed the gate with the ownership check on, with 993 tests; the merged commit passes it with 1,003: `PASS npm-check: type check clean, 1003 tests passed in 37 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 241,106 tokens, 44 tool calls, about 18 minutes. Merged = first gate-passed commit: no.
+
+- 1 MB of `.txt` with Jane Doe's rules takes 0.4 seconds, and 20,000 findings on one line 0.3 seconds.
+- Settled by the worker and now in DESIGN.md: the extra keys of the JSON report, `, <n> retired skipped` in the header, and `--require-markers` with `--scope whole` as an error.
+- `--stdin-format` without `-` is accepted and has no effect.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-*Filled in by the lead.*
+No outside review yet. The orchestrator read the source in full and ran the built command on broken markers, front matter, odd encodings, directories and overwrites. No defect was found in the source; the gaps were in its tests.
+
+36 deliberate breakages of the source: the tests catch 33, nine of them only after tests were added (the worst: nothing noticed when a rule's line filter was ignored). One is stopped by the type check, and two change no result.
