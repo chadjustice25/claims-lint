@@ -944,7 +944,7 @@ Written to a file, so stdout and its last line stay the same in every mode. Shap
 
 - Precedence: ERROR over FAIL over PASS. Findings for files that were readable are still printed before the ERROR result line (T-EXIT-04).
 - Unknown flags and missing arguments are exit 3, never 2 (T-EXIT-05).
-- Uncaught exceptions are caught by a top-level handler and exit 3 with `ERROR claims-lint: internal error: <message>`. Node's default for an uncaught exception is exit 1, which a caller would read as FAIL (T-EXIT-06, using the test-only fault switch `CLAIMS_LINT_TEST_FAULT=1`).
+- Uncaught exceptions are caught by a top-level handler and exit 3 with `ERROR claims-lint: internal error: <message>`. Node's default for an uncaught exception is exit 1, which a caller would read as FAIL (T-EXIT-06, using the test-only fault switch `CLAIMS_LINT_TEST_FAULT`: `1` throws inside a command, `timer` and `reject` fail outside one). This also holds when Node is set to silence unhandled rejections.
 - A process killed by a signal cannot set its own code. **advisory** for callers such as scripts and CI: treat any code other than 0, 1 and 3 as ERROR.
 
 ### 5.6 Result line (last line of stdout)

@@ -1,5 +1,5 @@
 # 009-async-fault (fix from the review of 001 to 003)
-**Status:** open · **Branch:** `task/009-async-fault`
+**Status:** merged · **Branch:** `task/009-async-fault`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "009-async-fault",
  "family": "code",
  "task_type": "cli-command",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/009-async-fault",
  "owns": [
@@ -87,7 +87,10 @@ Nothing else.
 - Changing what the handler prints or its exit code.
 
 ## Result
-*Filled in by the orchestrator from the worker's report: the worker may not edit `docs/tasks/`.*
+Merged 2026-12-26 as `9840020`, fast-forward on `5ae8ff1`. The orchestrator did this order itself; no worker ran. The gate passes in a clean copy of that commit: `PASS npm-check: type check clean, 1176 tests passed in 42 files; ownership not checked (HARNESS_OWNED unset)`. Only the two files above changed.
+
+- This order assumed that only `unhandledRejection` can catch a rejected promise. That is wrong: without that listener Node passes the rejection to `uncaughtException`, so deleting the line changed nothing and the `reject` test still passed.
+- The line matters when Node runs with `--unhandled-rejections=none`. Without it a crash then prints nothing and exits 0. A third test covers that setting, and with it, deleting either line fails a test.
 
 ## Review
-*Filled in by the lead.*
+None.

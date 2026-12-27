@@ -1,5 +1,5 @@
 # 019-samples-adversarial (milestone M1)
-**Status:** open · **Branch:** `task/019-samples-adversarial`
+**Status:** merged · **Branch:** `task/019-samples-adversarial`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "019-samples-adversarial",
  "family": "code",
  "task_type": "tests",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/019-samples-adversarial",
  "owns": [
@@ -82,7 +82,11 @@ Nothing else. A case that shows a fault in the source is reported, and fixed in 
 - CI steps for these cases, the README and the readiness scripts (020).
 
 ## Result
-*Filled in at the merge.*
+Merged 2026-12-26 as `5ae8ff1`, fast-forward on `fd7996c`. The orchestrator did this order itself; no worker ran. The gate passes in a clean copy of that commit: `PASS npm-check: type check clean, 1173 tests passed in 42 files; ownership not checked (HARNESS_OWNED unset)`. The files were compared with the list above by hand: nothing else changed.
+
+- 23 cases: the four samples, and 19 files for 14 of the 17 attacks. The other three are tests in `tests/cli/check.test.ts`.
+- One `.expected` line, written before the run, did not match: for a `regex` key the message names `regex`, not `terms`. An older test already fixed that wording, so the line was corrected and DESIGN.md now says it.
+- The output shown in DESIGN.md §5.2 was an illustration. It is now the real one.
 
 ## Review
-*Filled in at the merge.*
+None. No fault was found in the source.
