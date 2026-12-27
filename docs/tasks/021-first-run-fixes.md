@@ -1,5 +1,5 @@
 # 021-first-run-fixes (milestone M1, fixes from the first run on real text)
-**Status:** open · **Branch:** `task/021-first-run-fixes`
+**Status:** merged · **Branch:** `task/021-first-run-fixes`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "021-first-run-fixes",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/021-first-run-fixes",
  "owns": [
@@ -90,7 +90,11 @@ Nothing else.
 - A heading rule for `.txt` that can tell a signature from a section heading. DESIGN.md §2.5 names the trap.
 
 ## Result
-*Filled in at the merge.*
+Merged 2026-12-26 as `97f9431` and `32b4207`, fast-forward on `e9ab412`. The orchestrator did it itself, so it has no worker attempt. The gate, run in a clean clone: `PASS npm-check: type check clean, 1334 tests passed in 53 files; only owned paths changed`.
+
+- The first two faults came from checking a real résumé, real letters and this repository's own prose with a private rules file.
+- The third came from GitHub: the CI run for order 020 failed in one test on Linux, where the end of a script's output was missing. A slow reader shows the same loss on a Mac. `claims-lint` itself does not have the fault.
+- The gate refused the first version of the third fix, because a new test expected no output on stderr and its throwaway package made Node print a warning. The test was wrong.
 
 ## Review
-*Filled in at the merge.*
+No outside review yet. 17 deliberate breakages of the changed code: the tests catch all of them.

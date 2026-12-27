@@ -146,6 +146,7 @@ Each order's file ends with its result, including what went wrong. These are the
 | [018](docs/tasks/018-selftest.md) | `selftest` command | 1 | 254,772 |
 | [019](docs/tasks/019-samples-adversarial.md) | Samples and adversarial cases | 0 | - |
 | [020](docs/tasks/020-readiness-scripts.md) | Checks before going public | 1 | 274,873 |
+| [021](docs/tasks/021-first-run-fixes.md) | Fixes from the first real runs | 0 | - |
 | **Total** | | **22** | **3,354,618** |
 
 Orders with no attempts were done by the orchestrator. Its own tokens, and those of the reviews, are not in the table.
