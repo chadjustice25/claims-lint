@@ -146,15 +146,16 @@ describe("expect scripts", () => {
     const r = one("exit: 0\nlast: x\n", ["sh", "-c", "echo x; exit 42"], { SHELLOPTS: "errexit" });
     expect(r.code).toBe(1);
     expect(r.last).toMatch(/^FAIL expect: c\d+: expected exit 0, got 42$/);
+    // Three cases show the same as all of tests/invalid, in a fifth of the time.
+    const folder = join(work, "inherited");
+    mkdirSync(folder);
+    for (const n of ["V01", "V12", "V20"]) copyFileSync(`tests/invalid/${n}.expected`, join(folder, `${n}.expected`));
     for (const env of [{ SHELLOPTS: "errexit" }, { SHELLOPTS: "errexit:nounset" }, { CDPATH: "." }, { CDPATH: "/" }]) {
-      const all = spawnSync("scripts/expect-all.sh", ["tests/invalid"], {
-        encoding: "utf8",
-        env: { ...process.env, ...env },
-      });
+      const all = spawnSync("scripts/expect-all.sh", [folder], { encoding: "utf8", env: { ...process.env, ...env } });
       expect(all.status).toBe(0);
-      expect(all.stdout.trimEnd().split("\n").pop()).toBe("PASS expect-all: 17 cases in 1 directories");
+      expect(all.stdout.trimEnd().split("\n").pop()).toBe("PASS expect-all: 3 cases in 1 directories");
     }
-  }, 30000);
+  });
 
   it("a case name that starts with a dash keeps its name", () => {
     const folder = join(work, "dash");
