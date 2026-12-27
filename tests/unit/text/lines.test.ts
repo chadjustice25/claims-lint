@@ -42,6 +42,34 @@ describe("T-LINES-02: date forms", () => {
     expect(sel(src, ["dated"])).toEqual(set(1, 2, 3, 4, 5, 6, 7, 8, 9));
   });
 
+  it("accepts English month names, full or short, on either side or both", () => {
+    const lines = [
+      "Acme, May 2019 - March 2023",
+      "Jan 2019 \u2013 Present",
+      "Sept. 2019 to Dec. 2020",
+      "SEPTEMBER 2019-october 2020",
+      "2018 - Feb 2019",
+      "Intern, June - August 2019",
+      "Jun. \u2013 Aug. 2019",
+    ];
+    expect(sel(lines.join("\n"), ["dated"])).toEqual(set(1, 2, 3, 4, 5, 6, 7));
+    expect(sel("**May 2019** &ndash; *March 2023*", ["dated"], "md")).toEqual(set(1));
+  });
+
+  it("needs a whole month name and a year at the end", () => {
+    const src = [
+      "May - August",
+      "June to August we shipped 2019 units",
+      "Mayor 2019 - Marching on",
+      "Summay - August 2019",
+      "May - Augustus 2019",
+      "May 2019, March 2023",
+      "You may to 2019",
+      "It may 2019",
+    ].join("\n");
+    expect(sel(src, ["dated"])).toEqual(set());
+  });
+
   it("reads full-width digits and markup or entities inside a Markdown line", () => {
     const src = "\uff12\uff10\uff11\uff19 - \uff12\uff10\uff12\uff13\n*2019* - *2023*\n2019 &ndash; 2023\n2019 &#8211; Present\n";
     expect(sel(src, ["dated"], "md")).toEqual(set(1, 2, 3, 4));

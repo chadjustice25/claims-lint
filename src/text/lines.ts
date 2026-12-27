@@ -9,11 +9,17 @@ import type { MappedText } from "./types.js";
 // Line filters (DESIGN.md 2.5). Pure: no file access, no output. Lines are
 // 1-based line numbers of the whole file.
 
-// A date: YYYY, M/YYYY or MM/YYYY. A range: a date, then a hyphen, an en dash,
-// an em dash or the word `to`, then a date, `Present` or `Current`.
-const DATE = "(?:(?:0?[1-9]|1[0-2])/)?[0-9]{4}";
+// A date: YYYY, M/YYYY, MM/YYYY or an English month name and YYYY. A range: a date, then
+// a hyphen, an en dash, an em dash or the word `to`, then a date, `Present` or `Current`.
+// The first year may be left out between two month names: June - August 2019.
+const MONTH =
+  "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|" +
+  "Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
+const MONTH_YEAR = `${MONTH}[ \\t]+[0-9]{4}`;
+const DATE = `(?:${MONTH_YEAR}|(?:(?:0?[1-9]|1[0-2])/)?[0-9]{4})`;
+const TO = "(?:[ \\t]*[-\\u2013\\u2014][ \\t]*|[ \\t]+to[ \\t]+)";
 const DATED = new RegExp(
-  `(?<![\\p{L}\\p{N}/])${DATE}(?:[ \\t]*[-\\u2013\\u2014][ \\t]*|[ \\t]+to[ \\t]+)(?:${DATE}|Present|Current)(?![\\p{L}\\p{N}/])`,
+  `(?<![\\p{L}\\p{N}/])(?:${DATE}${TO}(?:${DATE}|Present|Current)|${MONTH}${TO}${MONTH_YEAR})(?![\\p{L}\\p{N}/])`,
   "iu",
 );
 
