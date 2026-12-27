@@ -154,7 +154,7 @@ Every `allow` entry carries one `fixture` string of its own (§3).
 | V15 | a fixture `reason` that names a different rule ID than its own | `<id>: fixture reason belongs to another rule` |
 | V16 | duplicate key in a mapping | `duplicate key "<key>"` |
 | V17 | a date that is not a quoted `YYYY-MM-DD` string | `<id>: approved.date must be "YYYY-MM-DD"` |
-| V18 | an `allow` term that never overlaps any of the rule's terms in its own fixture. Needs the text pipeline, so it is built at M1 (§10) | `<id>: allow "<allow id>" masks nothing in its fixture` |
+| V18 | an `allow` entry none of whose matches in its own fixture covers an occurrence of one of the rule's terms (anchor, `near` or `nouns`). It needs the text functions, so it is looked for only in a rule with no other error, when `defaults` has none; its line is the entry's | `<id>: allow "<allow id>" masks nothing in its fixture` |
 | V19 | `lines` with both `only` and `skip`, an unknown selector, or `section` with an empty heading | `<id>: invalid lines filter: <detail>` |
 | V20 | the file is not valid YAML 1.2 (a syntax error, a tab used for indentation, an unclosed quote) | `invalid YAML: <the parser's message>` |
 
@@ -955,6 +955,7 @@ FAIL claims-lint: 3 errors, 0 advisory in 1 of 2 files (5 rules, 0 allowed)
 ERROR claims-lint: "<file>": checked region is empty (lines 4-5) (+1 more error)
 PASS claims-lint validate: 5 rules (5 approved, 0 candidate, 0 retired)
 PASS claims-lint selftest: 5 rules, 36 fixtures, 0 failures
+FAIL claims-lint selftest: 5 rules, 36 fixtures, 2 failures (first: JD-001 must_fail[0])
 PASS claims-lint selftest: 5 rules, 36 fixtures, 0 failures; 58 mutants, 0 survived
 FAIL claims-lint drift: 1 changed, 0 missing, 0 ambiguous, 0 malformed; 3 ok, 1 not ledger-sourced
 PASS claims-lint explain: JD-004
@@ -967,7 +968,7 @@ A regex a caller can use: `^(PASS|FAIL|ERROR) claims-lint( [a-z]+)?: ` (T-OUT-01
 
 ### 5.7 ERROR conditions ("no silent zero")
 
-Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-17; 12 and 13 are reserved). A region that holds no lines is named by the two marker lines around it, or by the front matter's lines:
+Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-18; 12 and 13 are reserved). A region that holds no lines is named by the two marker lines around it, or by the front matter's lines:
 
 | ID | Condition | Message after `ERROR claims-lint: ` |
 |---|---|---|
@@ -988,6 +989,7 @@ Each is exit 3 with the exact message (T-NSZ-01 to T-NSZ-17; 12 and 13 are reser
 | NSZ-15 | drift: every rule is `external`, so nothing was compared | `drift compared 0 rules` |
 | NSZ-16 | an input file that is missing or cannot be read | `cannot read "<file>": <reason>`, the reasons as in NSZ-01 |
 | NSZ-17 | the JSON report cannot be written | `cannot write "<path>": <reason>` |
+| NSZ-18 | selftest: every rule is retired | `no rules to test in "<path>" (<n> retired)` |
 
 The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker it names. The first one in the file is reported.
 
@@ -1006,20 +1008,23 @@ The `<detail>` of NSZ-11 is one of these, and `<line>` is the line of the marker
 
 ### 6.1 Controls
 
+The first line is `claims-lint 1.1.0  rules: <path>  (5 rules run, 0 retired skipped)`, and with `--only` `(2 of 5 rules run, 0 retired skipped)`. Then one line follows for each fixture, rule by rule in the order of the file: must_fail, must_pass, allow, known_limits.
+
 For each rule with `status` `candidate` or `approved` (filtered by `--only`):
 
 1. Run every fixture through the full `check` pipeline (scope `whole`, the fixture's `format`), with **only that rule loaded**.
-2. **must_fail:** the findings must be exactly `count` findings, each with the asserted `reason` string and `severity`. Anything else fails, with one of these lines (T-SELF-02 to T-SELF-04):
+2. **must_fail:** the findings must be exactly `count` findings, each with the asserted `reason` string and `severity`. Anything else fails, with one of these lines, the first that applies, about the first finding that differs (T-SELF-02 to T-SELF-04):
    - `FAIL <id> must_fail[<i>]: expected <count> finding(s), got <n>`
    - `FAIL <id> must_fail[<i>]: reason mismatch: expected '<reason>', got '<actual>'`
    - `FAIL <id> must_fail[<i>]: severity mismatch: expected <s>, got <t>`
 3. **must_pass:** zero findings, else `FAIL <id> must_pass[<i>]: expected 0 findings, got <n>: '<first reason>'`.
-4. **allow fixtures:** zero findings, and at least one masked occurrence, else `FAIL <id> allow <allow id>: fixture <detail>`.
-5. Passing fixtures print `ok <id> must_fail[<i>]` and so on. The result line is in §5.6.
+4. **allow fixtures** (always `txt`): zero findings, and at least one occurrence counted for this entry (§3.3), else `FAIL <id> allow <allow id>: fixture <detail>`, where `<detail>` is `gives <n> finding(s): '<first reason>'` or `counts no permitted occurrence`.
+5. Passing fixtures print `ok <id> must_fail[<i>]`, `ok <id> must_pass[<i>]`, `ok <id> allow <allow id>` or `ok <id> known_limits[<i>] <Ln>`. The result line is in §5.6: it counts every fixture of the four kinds, a failure is a fixture that failed, and a FAIL names the first one.
+6. A fixture that `check` could not judge (§5.7: empty text, a broken marker) is an ERROR, never a pass, with the fixture in place of the file name: `"JD-001 must_fail[0]": checked region is empty (lines 1-1)`. It is printed on a line of its own, the other fixtures still run, and the run exits 3.
 
 ### 6.2 `known_limits`
 
-Fixtures under `known_limits` assert the current imperfect outcome (`expect: pass` for a miss, `expect: fail` for a false positive) and name a README limit (`L1` to `L8`). If the engine improves and the outcome flips, the selftest fails with `FAIL <id> known_limit <Ln>: outcome changed; update README limit <Ln>`. The README's "What this does not do" stays true by test, not by memory (T-SELF-05; P1).
+Fixtures under `known_limits` assert the current imperfect outcome (`expect: pass` for a miss, no findings; `expect: fail` for a false positive, at least one finding of any severity) and name a README limit (`L1` to `L9`). If the engine improves and the outcome flips, the selftest fails with `FAIL <id> known_limits[<i>]: outcome changed; update README limit <Ln>`. The README's "What this does not do" stays true by test, not by memory (T-SELF-05; P1).
 
 ### 6.3 Mutation check (`selftest --mutate`)
 
@@ -1044,12 +1049,12 @@ Output for each survivor: `SURVIVED <id> <operator>: <detail>`, for example `SUR
 
 ### 6.4 No silent zero inside the selftest
 
-- A selftest that loads zero rules (after `--only`) is ERROR (NSZ-10).
+- A selftest that loads zero rules is ERROR: after `--only`, NSZ-10; when every rule in the file is retired, NSZ-18.
 - The result line always prints the number of fixtures and mutants run, so "0 fixtures, 0 failures" is visible. Zero fixtures cannot occur: V08 rejects it first (T-SELF-06).
 
 ### 6.5 The selftest must be able to fail (meta-tests)
 
-`tests/meta/` holds rules files that are wrong on purpose. Each has an `.expected` file holding the exact last line and exit code. `scripts/expect-all.sh tests/meta` runs them (T-SELF-01):
+`tests/meta/` holds rules files that are wrong on purpose. Each has an `.expected` file holding the exact last line, which names the failing fixture, and the exit code. `scripts/expect-all.sh tests/meta` runs them. The tests also compare the whole output, so the line in this table is checked too (T-SELF-01):
 
 | File | Defect | Expected |
 |---|---|---|
@@ -1127,7 +1132,7 @@ Framework: `vitest`. CLI tests spawn the built binary and assert exit code, last
 | Selftest | T-SELF-01 to 06 | meta files (01); each failure message (02 to 04); known_limits flip (05); counts printed (06) |
 | Mutation | T-MUT-01 to 06 | each operator family kills on the example rules (both files); each meta survivor is reported by name |
 | Drift | T-DRIFT-01 to 11 | OK (01); CHANGED names the column (02); MISSING (03); AMBIGUOUS (04); a status change reported as `CHANGED Status` (05); MALFORMED: two rows on one line, and a row with an extra cell (06); a second table with the same key column but without the hash columns, `MALFORMED` for the rules citing it (07); NOT_LEDGER_SOURCED listed (08); zero compared is 3 (09); `--stamp` prints, writes nothing (10); ledger bytes unchanged (11) |
-| No silent zero | T-NSZ-01 to 17 | one case per active row of §5.7 (12 and 13 reserved) |
+| No silent zero | T-NSZ-01 to 18 | one case per active row of §5.7 (12 and 13 reserved) |
 | Zero model calls | T-NET-01 | `scripts/check-deps.js` asserts runtime dependencies are exactly the approved list (§9.1); `git grep -nE "fetch\(|require\(['\"](http|https|net|dns)|from ['\"](node:)?(http|https|net|dns)['\"]" src/` returns nothing. A partial check, labelled as such in the README |
 
 ### 8.2 Adversarial cases (invented to break the engine)
