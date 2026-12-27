@@ -1194,7 +1194,7 @@ claims-lint/
   examples/jane-doe/{LEDGER.md,rules.yaml,samples/}
   examples/wrenfield-aq/{LEDGER.md,rules.yaml,samples/}
   tests/{unit,cli,adversarial,meta,mutation-meta,drift,invalid,no-silent-zero,golden,fixtures}/
-  scripts/{expect.sh,expect-all.sh,check-deps.js,public-readiness.sh,check-provenance.sh,term-overlap.js,triage-complete.js}
+  scripts/{expect.sh,expect-all.sh,check-deps.js,public-readiness.sh,check-provenance.js,term-overlap.js,triage-complete.js}
   docs/DESIGN.md            # this file
   .github/workflows/ci.yml
 ```
@@ -1218,9 +1218,9 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 
 ### 9.3 How the public sample ledger stays fictional
 
-1. **Names are invented and listed.** `examples/NAMES.md` lists every proper noun used in the repo's examples and tests (Jane Doe, Larkspur Analytics, Quillon Talent, Wrenfield Labs, AQ-2) and says they are invented. **advisory:** before M4, the maintainer searches each name to confirm no real organisation or product uses it in a way that could confuse.
+1. **Names are invented and listed.** `examples/NAMES.md` lists every proper noun used in the repo's examples and tests (Jane Doe, Larkspur Analytics, Quillon Talent, Wrenfield Labs, AQ-1, AQ-2) and says they are invented. **advisory:** before M4, the maintainer searches each name to confirm no real organisation or product uses it in a way that could confuse.
 2. **No real names, employers or projects anywhere in tree or history**, other than the maintainer's own name and GitHub handle, which appear as the author, in commit metadata and in the licence line. A term list held outside the repo is matched against every tracked file and the full patch history (P4). CI cannot run it because the list is private; the maintainer runs it locally before each push. The README says so.
-3. **No rules from a real ledger.** `scripts/term-overlap.js <example rules file> <other rules file>` exits 1 if any term, near term or allow term appears in both files, case-insensitive (P5).
+3. **No rules from a real ledger.** `scripts/term-overlap.js <example rules file> <other rules file>` exits 1 if any term (`terms`, `when`, `with`), near term or allow term appears in both files, compared after the normalisation of §4.2 and without regard to case (P5). `nouns` are left out: two unrelated ledgers may both count hours. It names the rule and the term of the first file only, and says no more about the second than that it holds the same term.
 4. **No structural transposition.** Sample rows are written fresh for each example, not adapted row by row from a real ledger. The types necessarily match (vendor contract, ceiling, language level). **advisory:** the maintainer reads each `LEDGER.md` before M4 with that question in mind.
 5. **No private paths or file names.** P6, whose patterns live in a file held outside the repo, so the check itself names nothing.
 
@@ -1245,8 +1245,8 @@ Files that hold private inputs to the local checks (§9.6) live outside this rep
 - npx --no-install claims-lint drift --rules examples/jane-doe/rules.yaml
 - npx --no-install claims-lint drift --rules examples/wrenfield-aq/rules.yaml
 - node scripts/check-deps.js
-- secret scan over full history (gitleaks, version pinned)
-- scripts/public-readiness.sh --ci                      # P1, P2, P3, P7, P11, P13, P14
+- secret scan over full history (gitleaks, version and SHA-256 of the download pinned)
+- scripts/public-readiness.sh --ci                      # P1, P2, P3, P7, P9, P11, P13, P14
                                                         # (P4, P5, P6, P12, P16 need private inputs: local only)
 ```
 
@@ -1263,7 +1263,12 @@ MIT, chosen by the maintainer on 2026-12-26. `LICENSE` holds the standard MIT te
 
 ### 9.6 Public-readiness checklist
 
-`scripts/public-readiness.sh` runs every item that has a command and exits 1 on the first failure, printing the item ID. Items marked local need private inputs, passed in environment variables, and run only on the maintainer's machine.
+`scripts/public-readiness.sh --ci` or `--local` runs its items in the order of the table and exits 1 at the first failure, printing the item ID. `--ci` runs P1, P2, P3, P7, P9, P11, P13 and P14; `--local` runs those and P4, P5, P6, P12 and P16. P8, P10 and P15 have no step in it.
+
+- Each item prints `ok P<n> <item>`; the last line is `PASS public-readiness: <n> items`, `FAIL public-readiness: P<n> <what was found>` or `ERROR public-readiness: <reason>`, with exit codes 0, 1 and 3.
+- A check that could not run is an ERROR, never a pass: a tool that is not installed, an unset or missing private input, a list with no usable line, a shallow clone.
+- A list line that is blank is an ERROR, because an empty pattern matches everything or, in some versions of `grep`, nothing.
+- What a private pattern matched is never printed. P4 and P6 print the number of matching lines and the files or commits they are in.
 
 | ID | Item | Check |
 |---|---|---|
@@ -1278,11 +1283,13 @@ MIT, chosen by the maintainer on 2026-12-26. `LICENSE` holds the standard MIT te
 | P9 | Commit trailers | `git log --all --format=%B \| grep -c 'Claude-Session:'` returns 0 |
 | P10 | CI green on the default branch (after the maintainer pushes) | `gh run list --branch main --limit 1 --json conclusion -q '.[0].conclusion'` prints `success` |
 | P11 | Zero model calls, no network | T-NET-01 |
-| P12 | Build provenance accurate (local) | `scripts/check-provenance.sh` checks the README's build-provenance section: each milestone M0 to M4 listed exactly once, with one of two fixed phrases. The phrases and the local record check are specified in the M4 work order |
+| P12 | Build provenance accurate (local) | `node scripts/check-provenance.js "$HARNESS_LOG"` checks the table under `## How this was built` against the work orders and the private log (below) |
 | P13 | Actions pinned | every `uses:` line in `.github/workflows/` matches `@[0-9a-f]{40}` |
 | P14 | No private files tracked; no accidental npm publish | `git ls-files \| grep -i private` prints nothing; `node -e "process.exit(require('./package.json').private===true?0:1)"` |
 | P15 | Fictional names searched | **advisory** (§9.3 item 1) |
 | P16 | The repo's own prose passes the maintainer's private rules (local) | `claims-lint check README.md docs/DESIGN.md --rules "$PRIVATE_RULES" --scope whole` exits 0 or 1 with advisory findings only |
+
+**P12.** The table in the README has one row for each work order with status `merged`: its number, the tokens its workers used and the number of attempts. A row passes when the harness log holds that many attempt records for the order and their tokens add up to the figure. An order the orchestrator did itself has no attempt record and is written `0` attempts and `-` tokens. A total under the table must be the sum of its rows. A missing row, an extra row and a figure that differs are each a FAIL.
 
 Making the repo public and setting its visibility are the maintainer's actions. Nothing in this design or its scripts changes a repository's visibility, creates a repository or pushes.
 
@@ -1344,8 +1351,8 @@ The maintainer runs the tool on private text with a private rules file, outside 
 Scope: README, licence, CI, §9.6.
 Done when:
 ```
-DENYLIST=<private> PRIVATE_PATTERNS=<private> PRIVATE_RULES=<private> \
-  scripts/public-readiness.sh --local          # exit 0 (P1 to P9, P11 to P14, P16)
+DENYLIST=<private> PRIVATE_PATTERNS=<private> PRIVATE_RULES=<private> HARNESS_LOG=<private> \
+  scripts/public-readiness.sh --local          # exit 0 (P1 to P7, P9, P11 to P14, P16)
 gh run list --branch main --limit 1 --json conclusion -q '.[0].conclusion'   # "success", after the maintainer pushes (P10)
 ```
 The private scans, the visibility change and the push are the maintainer's.
