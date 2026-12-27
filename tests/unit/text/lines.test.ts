@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Format, LineSelector, LinesFilter } from "../../../src/rules/schema.js";
 import { passes, selectLines, selectorsOf } from "../../../src/text/lines.js";
+import { flattenDetailed } from "../../../src/text/markdown.js";
 import { whole } from "./mdhelp.js";
 
 function sel(src: string, selectors: LineSelector[], format: Format = "txt"): Set<number> {
@@ -8,6 +9,22 @@ function sel(src: string, selectors: LineSelector[], format: Format = "txt"): Se
 }
 
 const set = (...n: number[]): Set<number> => new Set(n);
+
+describe("selectLines with a flattening the caller already has", () => {
+  const src = "# Jane\n\n## Work\n\n**May 2019** &ndash; *March 2023*\n\n- 2019 - 2020\n\n## Notes\n\nx\n";
+  const all: LineSelector[] = ["dated", "top_block", { section: "work" }];
+  it("gives the same lines as without it", () => {
+    const flat = flattenDetailed(src, whole(src));
+    for (const s of all) {
+      expect(selectLines(src, whole(src), "md", [s], flat)).toEqual(sel(src, [s], "md"));
+      expect(sel(src, [s], "md").size).toBeGreaterThan(0);
+    }
+  });
+  it("uses it, and does not flatten again", () => {
+    const none = { mapped: { text: "", at: [], end: [] }, headings: [] };
+    expect(selectLines(src, whole(src), "md", [{ section: "work" }], none)).toEqual(set());
+  });
+});
 
 describe("T-LINES-01: dated selects a dated non-bullet line", () => {
   it("selects the job header line and no other", () => {

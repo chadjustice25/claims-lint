@@ -83,7 +83,7 @@ Nothing else. No new dependency.
 ## Build
 1. **Arguments** (`src/commands/check.ts`): §5.1, left to right, the first problem reported. `validate` keeps its exact messages; share the code that reads a flag's value if that makes both shorter.
 2. **One file** (`src/commands/check-file.ts`): bytes to findings, in the order decode, scope, flatten or map, normalise, paragraphs and words, then `runRule` for each rule. It returns data and prints nothing; `selftest` (018) will call it with a text in place of a file.
-   - Flatten and normalise a region once, not once per rule: the Markdown parser takes about 6 seconds for 1 MB.
+   - Flatten and normalise a region once, not once per rule: the Markdown parser takes about 6 seconds for 1 MB. `flattenDetailed` gives both the text and what `selectLines` takes as its last argument.
    - Every condition of §5.7 that a file can meet is returned as an error, one per region for NSZ-05, never as an empty result.
 3. **Report** (`src/report/text.ts` and `src/report/json.ts`): §5.2 to §5.4. Reasons come from the engine and are printed as they are.
    - Positions for many findings on one long line take time linear in that line, not one scan of it per finding.

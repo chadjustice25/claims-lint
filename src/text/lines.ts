@@ -1,5 +1,6 @@
 import type { Format, LineSelector, LinesFilter } from "../rules/schema.js";
 import { flattenDetailed } from "./markdown.js";
+import type { Flattened } from "./markdown.js";
 import { mapped, normalize } from "./normalize.js";
 import type { Region } from "./scope.js";
 import { splitLines } from "./scope.js";
@@ -53,12 +54,14 @@ export function selectorsOf(filter: LinesFilter): LineSelector[] {
   return "only" in filter ? filter.only : filter.skip;
 }
 
-/** The 1-based lines of `region` that any of the selectors selects (DESIGN.md 2.5). */
+/** The 1-based lines of `region` that any of the selectors selects (DESIGN.md 2.5).
+ *  `given` is the region's `flattenDetailed`, when the caller has it: parsing Markdown is slow. */
 export function selectLines(
   source: string,
   region: Region,
   format: Format,
   selectors: LineSelector[],
+  given?: Flattened,
 ): Set<number> {
   const out = new Set<number>();
   if (selectors.length === 0) return out;
@@ -78,10 +81,10 @@ export function selectLines(
 
   // Headings, in the order they stand.
   let heads: Head[] = [];
-  let flat: ReturnType<typeof flattenDetailed> | undefined;
+  let flat: Flattened | undefined;
   if (needHeadings || (wantsDated && format === "md")) {
     if (format === "md") {
-      flat = flattenDetailed(source, region);
+      flat = given ?? flattenDetailed(source, region);
       heads = flat.headings.map((h) => ({ line: h.line, depth: h.depth, text: "" }));
     } else {
       for (let k = 0; k < count; k++) {
