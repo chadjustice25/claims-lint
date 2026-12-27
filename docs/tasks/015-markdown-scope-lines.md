@@ -99,6 +99,8 @@ Name each test with its ID from §8.1. Each asserts the full returned value, not
 - Every `<detail>` of NSZ-11, each with its exact text and line, and the first of two errors in one file.
 - For every Markdown form §4.3 names: the exact flattened text, and for each character that comes from the source, that `source.slice(at, end)` is the piece it came from.
 - A property test with a fixed seed: 2,000 documents built from random pieces (emphasis, links, entities, escapes, tables, nested quotes and lists, code, HTML, CRLF already read as LF). For each: `at` never decreases, no offset leaves the region, and every letter or digit of the flattened text that does not come from an entity equals the source character at its offset. It runs in under 5 seconds.
+- Worst cases, each with a time limit in the test: 20,000 characters of each of `[`, `*a `, `> `, `&amp;`, `<!-- `, `| `, `\*`, `<b>` and a space; 5,000 nested quotes; 2,000 regions in one file; 20,000 headings with a `section` selector. None throws (a deep tree must not overflow the stack), and each takes under 2 seconds. The parser alone needs under 40 ms for any 20,000 characters of these, so a slow case is in your code.
+- Text that only looks like the thing, for every rule you write: a `#` that is not a heading, a date that is not a range, `claims-lint` in ordinary prose, a `<` that opens no tag. Assert that nothing is found.
 
 ## Known gaps
 - If two sentences of DESIGN.md disagree, or a test ID asks for something the text does not say, stop at that point and report it. Do not choose for the maintainer.
