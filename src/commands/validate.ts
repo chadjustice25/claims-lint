@@ -1,3 +1,4 @@
+import { errorLine, plural } from "../report/summary.js";
 import { loadRulesFile } from "../rules/load.js";
 import { flagValue } from "./args.js";
 import { formatError, validateRules } from "../rules/validate.js";
@@ -54,19 +55,12 @@ export const validateCommand: Handler = (args) => {
       const { approved, candidate, retired } = result.counts;
       const n = approved + candidate + retired;
       return {
-        line: `PASS claims-lint validate: ${n} rules (${approved} approved, ${candidate} candidate, ${retired} retired)`,
+        line: `PASS claims-lint validate: ${plural(n, "rule", "rules")} (${approved} approved, ${candidate} candidate, ${retired} retired)`,
         code: 0,
       };
     }
     messages = result.errors.map((e) => formatError(path, e));
   }
 
-  const first = messages[0] ?? "invalid rules file";
-  const more = messages.length - 1;
-  const suffix = more === 0 ? "" : more === 1 ? " (+1 more error)" : ` (+${more} more errors)`;
-  return {
-    lines: messages,
-    line: `ERROR claims-lint: ${first}${suffix}`,
-    code: 3,
-  };
+  return { lines: messages, line: errorLine(messages), code: 3 };
 };

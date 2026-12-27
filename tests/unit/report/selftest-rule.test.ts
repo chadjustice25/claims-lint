@@ -219,6 +219,16 @@ describe("T-SELF-04: an allow fixture", () => {
     expect(linesOf(selftestRule(r, DEFAULTS))).toEqual(["FAIL XX-005 allow XX-005-A1: fixture counts no permitted occurrence"]);
   });
 
+  it("says how many findings the fixture gives, and shows the first", () => {
+    const text = "Native Spanish. Native English speaker, native in Spanish.";
+    const r = withFixtures(native(), {});
+    if (r.type !== "forbid") throw new Error("not a forbid rule");
+    const two = { ...r, allow: r.allow.map((a) => ({ ...a, fixture: text })) };
+    expect(linesOf(selftestRule(two, DEFAULTS))).toEqual([
+      `FAIL XX-004 allow XX-004-A1: fixture gives 2 finding(s): 'XX-004 "Native" near "Spanish" (distance 0, limit 6)'`,
+    ]);
+  });
+
   it("a rule type without allow entries has none to run", () => {
     expect(selftestRule(withFixtures(requireWith({ when: ["a"], with: [["b"]] }), {}), DEFAULTS)).toEqual([]);
   });

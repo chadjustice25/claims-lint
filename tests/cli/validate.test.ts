@@ -192,6 +192,14 @@ describe("validate command", () => {
     expect(r.stderr).toBe("");
   });
 
+  it("one rule is written `1 rule`", () => {
+    const path = join(dir, "one.yaml");
+    writeFileSync(path, JANE_DOE.slice(0, JANE_DOE.indexOf("  - id: JD-002")));
+    expect(run(["validate", "--rules", path]).lines).toEqual([
+      "PASS claims-lint validate: 1 rule (1 approved, 0 candidate, 0 retired)",
+    ]);
+  });
+
   it("two errors print both lines, then the result line with (+1 more error)", () => {
     const path = join(dir, "two-errors.yaml");
     writeFileSync(path, TWO_ERRORS);

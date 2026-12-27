@@ -39,15 +39,21 @@ function expectedOk(path: string, only?: string[]): { lines: string[]; rules: nu
 }
 
 function header(path: string, run: number, all: number, retired = 0, only = false): string {
-  return `claims-lint 1.1.0  rules: ${path}  (${only ? `${run} of ${all}` : run} rules run, ${retired} retired skipped)`;
+  const of = only ? all : run;
+  return `claims-lint 1.1.0  rules: ${path}  (${only ? `${run} of ` : ""}${of} ${of === 1 ? "rule" : "rules"} run, ${retired} retired skipped)`;
 }
 
 /** The numbers in the printed lines, the result line and the exit code must agree. */
 function agree(r: Run): void {
   expect(r.stderr).toBe("");
   const body = r.lines.slice(1, -1);
-  const m = /^(PASS|FAIL) claims-lint selftest: (\d+) rules, (\d+) fixtures, (\d+) failures/.exec(r.last);
-  if (m === null) return;
+  const m = /^(PASS|FAIL) claims-lint selftest: (\d+) rules?, (\d+) fixtures?, (\d+) failures?(?: \(first: .*\))?$/.exec(r.last);
+  if (m === null) {
+    // Only an ERROR has no counts; anything else here is a line this check cannot read.
+    expect(r.last).toMatch(/^ERROR claims-lint: /);
+    expect(r.code).toBe(3);
+    return;
+  }
   expect(body).toHaveLength(Number(m[3]));
   expect(body.filter((l) => l.startsWith("FAIL "))).toHaveLength(Number(m[4]));
   expect(body.filter((l) => l.startsWith("ok "))).toHaveLength(Number(m[3]) - Number(m[4]));
@@ -103,7 +109,7 @@ describe("T-SELF-01 the meta-tests: the selftest can fail", () => {
         header("tests/meta/fixture-never-fires.yaml", 1, 1),
         "FAIL JD-901 must_fail[0]: expected 1 finding(s), got 0",
         "ok JD-901 must_pass[0]",
-        "FAIL claims-lint selftest: 1 rules, 2 fixtures, 1 failures (first: JD-901 must_fail[0])",
+        "FAIL claims-lint selftest: 1 rule, 2 fixtures, 1 failure (first: JD-901 must_fail[0])",
       ].join("\n"),
     },
     "wrong-reason": {
@@ -112,7 +118,7 @@ describe("T-SELF-01 the meta-tests: the selftest can fail", () => {
         header("tests/meta/wrong-reason.yaml", 1, 1),
         `FAIL JD-902 must_fail[0]: reason mismatch: expected 'JD-902 forbidden word "single-handedly"', got 'JD-902 forbidden term "single-handedly"'`,
         "ok JD-902 must_pass[0]",
-        "FAIL claims-lint selftest: 1 rules, 2 fixtures, 1 failures (first: JD-902 must_fail[0])",
+        "FAIL claims-lint selftest: 1 rule, 2 fixtures, 1 failure (first: JD-902 must_fail[0])",
       ].join("\n"),
     },
     "pass-fixture-fires": {
@@ -121,7 +127,7 @@ describe("T-SELF-01 the meta-tests: the selftest can fail", () => {
         header("tests/meta/pass-fixture-fires.yaml", 1, 1),
         "ok JD-903 must_fail[0]",
         `FAIL JD-903 must_pass[0]: expected 0 findings, got 1: 'JD-903 forbidden term "single-handedly"'`,
-        "FAIL claims-lint selftest: 1 rules, 2 fixtures, 1 failures (first: JD-903 must_pass[0])",
+        "FAIL claims-lint selftest: 1 rule, 2 fixtures, 1 failure (first: JD-903 must_pass[0])",
       ].join("\n"),
     },
     "dead-allow": {
@@ -138,7 +144,7 @@ describe("T-SELF-01 the meta-tests: the selftest can fail", () => {
         "ok JD-905 must_fail[0]",
         "ok JD-905 must_pass[0]",
         "FAIL JD-905 known_limits[0]: outcome changed; update README limit L4",
-        "FAIL claims-lint selftest: 1 rules, 3 fixtures, 1 failures (first: JD-905 known_limits[0])",
+        "FAIL claims-lint selftest: 1 rule, 3 fixtures, 1 failure (first: JD-905 known_limits[0])",
       ].join("\n"),
     },
   };
@@ -231,7 +237,7 @@ describe("T-SELF-02 to T-SELF-04: each failure line, through the command", () =>
         "FAIL XX-001 allow XX-001-A2: fixture counts no permitted occurrence",
         "FAIL XX-001 known_limits[0]: outcome changed; update README limit L4",
         "ok XX-001 known_limits[1] L2",
-        "FAIL claims-lint selftest: 1 rules, 12 fixtures, 7 failures (first: XX-001 must_fail[1])",
+        "FAIL claims-lint selftest: 1 rule, 12 fixtures, 7 failures (first: XX-001 must_fail[1])",
         "",
       ].join("\n"),
     );
@@ -391,7 +397,7 @@ describe("T-SELF: the settings of the file and of each fixture reach the run", (
       expect(r.code).toBe(1);
       const failures = r.lines.filter((l) => l.startsWith("FAIL ") && !l.startsWith("FAIL claims-lint"));
       expect(failures).toEqual([line]);
-      expect(r.last).toMatch(/^FAIL claims-lint selftest: 6 rules, 12 fixtures, 1 failures \(first: /);
+      expect(r.last).toMatch(/^FAIL claims-lint selftest: 6 rules, 12 fixtures, 1 failure \(first: /);
       agree(r);
     });
   }
@@ -407,6 +413,14 @@ describe("T-NSZ-10 and T-NSZ-18 for selftest, retired and candidate rules", () =
   it("--only that matches no rule is an ERROR", () => {
     const r = claims(["selftest", "--rules", EXAMPLES[0] as string, "--only", "JD-999"]);
     expect([r.code, r.stdout]).toEqual([3, "ERROR claims-lint: --only matched no rules\n"]);
+  });
+
+  it("--only runs each rule once, in the order of the file, however the IDs are given", () => {
+    const run = (ids: string): string => claims(["selftest", "--rules", EXAMPLES[0] as string, "--only", ids]).stdout;
+    const want = run("JD-001,JD-004");
+    expect(want).toMatch(/PASS claims-lint selftest: 2 rules, \d+ fixtures, 0 failures\n$/);
+    expect(run("JD-004,JD-001")).toBe(want);
+    expect(run("JD-004,JD-001,JD-004")).toBe(want);
   });
 
   it("--only with one ID that matches none is an ERROR naming it", () => {
@@ -434,7 +448,7 @@ describe("T-NSZ-10 and T-NSZ-18 for selftest, retired and candidate rules", () =
         header(r.name, 1, 1, 1),
         "ok XX-001 must_fail[0]",
         "ok XX-001 must_pass[0]",
-        "PASS claims-lint selftest: 1 rules, 2 fixtures, 0 failures",
+        "PASS claims-lint selftest: 1 rule, 2 fixtures, 0 failures",
         "",
       ].join("\n"),
     );
@@ -447,7 +461,7 @@ describe("T-NSZ-10 and T-NSZ-18 for selftest, retired and candidate rules", () =
   it("a retired rule with broken fixtures does not fail the run", () => {
     const broken = ALPHA("XX-002", "", "retired").replace('{ text: "An alpha."', '{ text: "A beta."');
     const r = selftest(FILE("", ALPHA("XX-001", "", "approved"), broken));
-    expect(r.last).toBe("PASS claims-lint selftest: 1 rules, 2 fixtures, 0 failures");
+    expect(r.last).toBe("PASS claims-lint selftest: 1 rule, 2 fixtures, 0 failures");
   });
 
   it("a candidate rule is run, and the header counts rules run beside retired ones skipped", () => {
@@ -456,7 +470,7 @@ describe("T-NSZ-10 and T-NSZ-18 for selftest, retired and candidate rules", () =
     expect(r.last).toBe("PASS claims-lint selftest: 2 rules, 4 fixtures, 0 failures");
     const only = selftest(FILE("", ALPHA("XX-001"), ALPHA("XX-002", "", "approved"), ALPHA("XX-003", "", "retired")), "--only", "XX-001");
     expect(only.lines[0]).toBe(header(only.name, 1, 2, 1, true));
-    expect(only.last).toBe("PASS claims-lint selftest: 1 rules, 2 fixtures, 0 failures");
+    expect(only.last).toBe("PASS claims-lint selftest: 1 rule, 2 fixtures, 0 failures");
   });
 });
 

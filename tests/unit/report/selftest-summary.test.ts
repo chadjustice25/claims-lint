@@ -32,6 +32,12 @@ describe("T-SELF-06 the result line counts every fixture of the list", () => {
     expect(s.lines).toHaveLength(4);
   });
 
+  it("a count of one is singular", () => {
+    expect(summarizeSelftest(1, [r("fail", "a")]).line).toBe(
+      "FAIL claims-lint selftest: 1 rule, 1 fixture, 1 failure (first: XX-001 a)",
+    );
+  });
+
   it("ERROR outranks FAIL: the first error, the others counted, every line printed", () => {
     const rs = [r("fail", "a"), r("error", "b"), r("ok", "c"), r("error", "d")];
     const s = summarizeSelftest(1, rs);

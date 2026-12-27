@@ -161,6 +161,14 @@ describe("T-VAL V18: an entry that permits nothing in its own fixture", () => {
   });
 });
 
+describe("T-VAL V18: a retired rule is validated like any other", () => {
+  it("reports its dead entry", () => {
+    const yaml = forbidFile('["rebuilt"]', "I rebuilt it.").replace("status: candidate", "status: retired");
+    expect(yaml).toContain("status: retired");
+    expect(errs(yaml)).toEqual([V18(yaml)]);
+  });
+});
+
 describe("T-VAL V18: where it is not looked for", () => {
   it("not in a rule with another error: only the other error is reported", () => {
     // `message` is missing: V03; the dead entry is not reported.

@@ -1,3 +1,3 @@
 command: selftest --rules tests/meta/pass-fixture-fires.yaml
 exit: 1
-last: FAIL claims-lint selftest: 1 rules, 2 fixtures, 1 failures (first: JD-903 must_pass[0])
+last: FAIL claims-lint selftest: 1 rule, 2 fixtures, 1 failure (first: JD-903 must_pass[0])

@@ -1,3 +1,9 @@
+import { errorLine } from "../report/summary.js";
+import { loadRulesFile } from "../rules/load.js";
+import type { Rule, RulesFile } from "../rules/schema.js";
+import { formatError, validateRules } from "../rules/validate.js";
+import type { CommandResult } from "./validate.js";
+
 // The three rules every flag that takes a value follows (DESIGN.md 5.1, T-EXIT-05):
 // the word after the flag is its value, whatever it starts with; a missing or
 // empty value, and a second use of the flag, are errors.
@@ -20,21 +26,13 @@ export function flagValue(
 // What `check` and `selftest` share: the rules file, `--only`, and the two kinds of
 // ERROR line (DESIGN.md 5.1, 5.5, 5.7).
 
-import { loadRulesFile } from "../rules/load.js";
-import type { Rule, RulesFile } from "../rules/schema.js";
-import { formatError, validateRules } from "../rules/validate.js";
-import type { CommandResult } from "./validate.js";
-
 export function oneError(message: string): CommandResult {
   return { line: `ERROR claims-lint: ${message}`, code: 3 };
 }
 
 /** What `validate` prints for an invalid rules file: every message, then the result line. */
 export function rulesProblem(messages: string[]): CommandResult {
-  const first = messages[0] ?? "invalid rules file";
-  const more = messages.length - 1;
-  const suffix = more === 0 ? "" : more === 1 ? " (+1 more error)" : ` (+${more} more errors)`;
-  return { lines: messages, line: `ERROR claims-lint: ${first}${suffix}`, code: 3 };
+  return { lines: messages, line: errorLine(messages), code: 3 };
 }
 
 export type LoadedRules =

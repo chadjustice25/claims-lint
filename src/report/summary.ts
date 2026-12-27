@@ -3,8 +3,14 @@ import type { Summary, RunModel, Counts } from "./types.js";
 // One place decides the result, the exit code and the result line (DESIGN.md
 // 5.5, 5.6), so that they cannot disagree.
 
-function plural(n: number, one: string, many: string): string {
+export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The result line of an ERROR: the first message, and how many more there are. */
+export function errorLine(errors: string[]): string {
+  const more = errors.length - 1;
+  return `ERROR claims-lint: ${errors[0]}${more > 0 ? ` (+${plural(more, "more error", "more errors")})` : ""}`;
 }
 
 export function summarize(m: RunModel): Summary {
@@ -38,10 +44,7 @@ export function summarize(m: RunModel): Summary {
   };
   // Precedence: ERROR over FAIL over PASS.
   if (errors.length > 0) {
-    const first = errors[0] as string;
-    const more = errors.length - 1;
-    const suffix = more === 0 ? "" : more === 1 ? " (+1 more error)" : ` (+${more} more errors)`;
-    return { result: "ERROR", code: 3, counts, errors, line: `ERROR claims-lint: ${first}${suffix}` };
+    return { result: "ERROR", code: 3, counts, errors, line: errorLine(errors) };
   }
   const fail = errorFindings > 0 || (m.strict && advisories > 0);
   const word = fail ? "FAIL" : "PASS";

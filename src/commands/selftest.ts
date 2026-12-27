@@ -1,3 +1,4 @@
+import { errorLine, plural } from "../report/summary.js";
 import type { Rule } from "../rules/schema.js";
 import { flagValue, loadValidRules, oneError, selectOnly } from "./args.js";
 import { selftestRule } from "./selftest-rule.js";
@@ -47,12 +48,13 @@ export function summarizeSelftest(rulesRun: number, results: FixtureResult[]): C
   const errors = results.flatMap((r) => r.errors);
   const failed = results.filter((r) => r.outcome === "fail");
   if (errors.length > 0) {
-    const first = errors[0] as string;
-    const more = errors.length - 1;
-    const suffix = more === 0 ? "" : more === 1 ? " (+1 more error)" : ` (+${more} more errors)`;
-    return { lines, line: `ERROR claims-lint: ${first}${suffix}`, code: 3 };
+    return { lines, line: errorLine(errors), code: 3 };
   }
-  const head = `claims-lint selftest: ${rulesRun} rules, ${results.length} fixtures, ${failed.length} failures`;
+  const head = [
+    `claims-lint selftest: ${plural(rulesRun, "rule", "rules")}`,
+    plural(results.length, "fixture", "fixtures"),
+    plural(failed.length, "failure", "failures"),
+  ].join(", ");
   const first = failed[0];
   if (first === undefined) return { lines, line: `PASS ${head}`, code: 0 };
   return { lines, line: `FAIL ${head} (first: ${first.rule} ${first.name})`, code: 1 };
@@ -73,8 +75,9 @@ export const selftestCommand: Handler = (argv) => {
   const picked = selectOnly(testable, a.only);
   if (!picked.ok) return oneError(picked.message);
 
-  const run = a.only === undefined ? `${picked.rules.length}` : `${picked.rules.length} of ${testable.length}`;
-  const header = `claims-lint ${readVersion()}  rules: ${a.rules}  (${run} rules run, ${counts.retired} retired skipped)`;
+  const n = picked.rules.length;
+  const run = a.only === undefined ? plural(n, "rule", "rules") : `${n} of ${plural(testable.length, "rule", "rules")}`;
+  const header = `claims-lint ${readVersion()}  rules: ${a.rules}  (${run} run, ${counts.retired} retired skipped)`;
   const results = picked.rules.flatMap((rule) => selftestRule(rule, rulesFile.defaults));
   const done = summarizeSelftest(picked.rules.length, results);
   return { lines: [header, ...(done.lines ?? [])], line: done.line, code: done.code };
