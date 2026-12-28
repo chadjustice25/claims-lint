@@ -410,6 +410,37 @@ describe("T-NUM (B-F14): a number later in a hyphenated word", () => {
     expect(values("6-engineer")).toEqual(["6"]);
     expect(values("8-data-engineers")).toEqual(["8"]);
   });
+  it("the words of a form may be joined by hyphens: no part of it is lost", () => {
+    const seen = (text: string): string[] =>
+      findNumbers(text).map((n) => `${text.slice(n.start, n.end)}=${n.value}${n.open ? "+" : ""}${n.range ? " range" : ""}`);
+    const rows: [string, string][] = [
+      ["a half-dozen engineers", "half-dozen=6"],
+      ["half-a-dozen engineers", "half-a-dozen=6"],
+      ["two-dozen engineers", "two-dozen=24"],
+      ["a 5-dozen-engineer team", "5-dozen=60"],
+      ["a five-hundred person team", "five-hundred=500"],
+      ["twenty-five-hundred engineers", "twenty-five-hundred=2500"],
+      ["one-hundred-and-five engineers", "one-hundred-and-five=105"],
+      ["one-hundred-twenty-five engineers", "one-hundred-twenty-five=125"],
+      ["a 10-to-12-person team", "10-to-12=12 range"],
+      ["10- to 12-person teams", "10- to 12=12 range"],
+      ["five-or-six engineers", "five-or-six=6 range"],
+      ["2019-to-2023 engineers", "2019-to-2023=2023 range"],
+      ["12-or-more engineers", "12-or-more=12+"],
+      ["up-to-12 engineers", "up-to-12=12"],
+      ["up-to-\n12 engineers", "up-to-\n12=12"],
+      ["as-many-as-12 engineers", "as-many-as-12=12"],
+      ["more-than-12 engineers", "more-than-12=13+"],
+      ["at-least-12 engineers", "at-least-12=12+"],
+      ["not-more-than-5 engineers", "not-more-than-5=5"],
+      ["well-over 12 engineers", "over 12=13+"],
+    ];
+    for (const [text, want] of rows) expect(seen(text), text).toEqual([want]);
+    expect(findNumbers("In 2019-to-2023, five engineers").map((n) => [n.value, n.year])).toEqual([["2023", "likely"], ["5", undefined]]);
+    // A hyphen with a space before it joins nothing.
+    expect(seen("half - dozen")).toEqual(["dozen=12"]);
+    expect(seen("10 -to 12")).toEqual(["10=10", "12=12"]);
+  });
   it("a number after a hyphen with a space, or after a bracket, is a number", () => {
     expect(values("x - 6")).toEqual(["6"]);
     expect(values("(-6)")).toEqual(["6"]);
@@ -455,6 +486,18 @@ describe("T-NUM (B-F3): a range with a number in words is no range of years", ()
 });
 
 describe("T-NUM: years and dates, every row of both tables (B-F9) (B-F10) (B-F11) (N-2)", () => {
+  it("what only looks like a date or a pair of years is a count", () => {
+    const seen = (text: string): string[] =>
+      findNumbers(text).map((n) => `${text.slice(n.start, n.end)}: ${n.year ?? "count"}`);
+    expect(seen("2019-250 staff")).toEqual(["2019-250: count"]);
+    expect(seen("2020/12/45 engineers")).toEqual(["2020: certain", "12: certain", "45: count"]);
+    expect(seen("15-2019 engineers")).toEqual(["15-2019: count"]);
+    expect(seen("March 15; 2019 engineers")).toEqual(["15: likely", "2019: count"]);
+    expect(seen("By 2019; 2020 engineers")).toEqual(["2019: certain", "2020: count"]);
+    expect(seen("2019 - May 12 engineers")).toEqual(["2019: count", "12: likely"]);
+    // A year and a month that may be two years: it still counts when its noun is straight after it.
+    expect(seen("1990-12 engineers")).toEqual(["1990-12: likely"]);
+  });
   const years = (text: string): string[] =>
     findNumbers(text).map((n) => `${text.slice(n.start, n.end)}: ${n.year ?? "count"}`);
   const rows: [string, string[]][] = [

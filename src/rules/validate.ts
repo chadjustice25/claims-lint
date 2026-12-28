@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { parseDocument } from "yaml";
 import { AllowSet, occurrences, termKey } from "../engine/allow.js";
 import { decimalString } from "../engine/ceiling.js";
 import { mapped, normalize } from "../text/normalize.js";
@@ -141,15 +139,18 @@ function must<T>(v: T | undefined): T {
 }
 
 /** Does the entry's match in its own fixture cover an occurrence of one of the rule's own
- *  terms (anchor, `near` or `nouns`)? The fixture is read as an allow fixture is: `txt`,
+ *  terms (anchor, `near` or `nouns`)? A `near` term that the entry's `against` leaves out is
+ *  never masked by it (DESIGN.md 3.2). The fixture is read as an allow fixture is: `txt`,
  *  normalised, with the rule's case setting. */
 function masksSomething(rule: Exclude<Rule, { type: "require_with" }>, entry: AllowEntry, defCase: CaseMode): boolean {
   const mode = rule.case ?? defCase;
   const text = normalize(mapped(entry.fixture)).text;
-  const own = [...(rule.type === "forbid" ? rule.terms : rule.nouns), ...(rule.near?.terms ?? [])];
-  const nearKeys = (rule.near?.terms ?? []).map((t) => termKey(t, mode));
-  const set = new AllowSet([entry], mode, text, nearKeys);
-  return occurrences(own, mode, text).some((span) => set.any(span));
+  const near = rule.near?.terms ?? [];
+  const set = new AllowSet([entry], mode, text, near.map((t) => termKey(t, mode)));
+  return (
+    occurrences(rule.type === "forbid" ? rule.terms : rule.nouns, mode, text).some((span) => set.any(span)) ||
+    near.some((t, j) => occurrences([t], mode, text).some((span) => set.maskedFor(span, j)))
+  );
 }
 
 /** An exact decimal in its plainest form (no `+`, no leading zeros, no trailing zeros after the
@@ -167,7 +168,9 @@ function plainDecimal(source: string): string | undefined {
     digits = (m[1] as string) + frac;
     exp = (m[3] === undefined ? 0 : parseInt(m[3], 10)) - frac.length;
   }
-  if (exp > 400) return undefined;
+  if (/^0*$/u.test(digits)) return "0";
+  // Far outside what a number can hold: the text of no number that is read.
+  if (Math.abs(exp) > 400 + digits.length) return "";
   let whole: string;
   let fraction = "";
   if (exp >= 0) {
@@ -182,24 +185,6 @@ function plainDecimal(source: string): string | undefined {
   whole = whole.replace(/^0+(?=\d)/u, "");
   fraction = fraction.replace(/0+$/u, "");
   return fraction === "" ? whole : `${whole}.${fraction}`;
-}
-
-/** The text of each rule's `max`, as the file writes it, by rule index; undefined when the file
- *  cannot be read again. The loader keeps only the number, and a number can be rounded. */
-function maxSources(path: string): Map<number, string> | undefined {
-  try {
-    const text = readFileSync(path, "utf8").replace(/^\uFEFF/u, "").replace(/\r\n?/gu, "\n");
-    const doc = parseDocument(text, { version: "1.2", schema: "core", uniqueKeys: false });
-    const out = new Map<number, string>();
-    for (let i = 0; ; i++) {
-      if (!doc.hasIn(["rules", i])) break;
-      const node = doc.getIn(["rules", i, "max"], true) as { source?: unknown } | null | undefined;
-      if (node !== null && node !== undefined && typeof node.source === "string") out.set(i, node.source);
-    }
-    return out;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Is the number read from the file exactly the number in it (DESIGN.md 1.7, V14)? A number that
@@ -221,7 +206,6 @@ export function validateRules(
     nonString.set(k.parent, list);
   }
   const errors: ValidationError[] = [];
-  let sources: Map<number, string> | undefined;
 
   const add = (code: string, line: number, message: string): void => {
     errors.push({ code, line, message });
@@ -1067,11 +1051,9 @@ export function validateRules(
           add("V14", line, `${id}: max out of range`);
         } else {
           const mv = r["max"];
-          sources ??= maxSources(loaded.path);
-          const ruleIndex = parseInt(path.slice(path.indexOf("[") + 1), 10);
           if (
             typeof mv === "number" && Number.isFinite(mv) && mv >= 0 && Number(mv.toFixed(6)) === mv &&
-            readExactly(sources?.get(ruleIndex), mv)
+            readExactly(loaded.numberText.get(join(path, "max")), mv)
           ) {
             max = mv;
           } else {

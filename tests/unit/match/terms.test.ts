@@ -212,6 +212,9 @@ describe("T-TERM-07 (B-F1): every occurrence, overlapping ones too", () => {
 });
 
 describe("T-TERM-04 (A-F10): a line break may stand between two hyphens", () => {
+  it("a hyphen before another hyphen never stands for a space", () => {
+    expect(find("go--go", "go -go go- go go--go")).toEqual([{ start: 14, end: 20 }]);
+  });
   it("`world--class` matches `world-\\n-class` as well as `world--class` and `world--\\nclass`", () => {
     const t = "world--class, world-\n-class, world--\nclass";
     expect(find("world--class", t)).toEqual(at(t, "world--class", "world-\n-class", "world--\nclass"));
@@ -240,6 +243,9 @@ describe("T-TERM-03 (A-F11): U+0085 is whitespace", () => {
 });
 
 describe("T-TERM-01 (A-F12): only Category Nd is a digit at an edge", () => {
+  it("a term that starts and ends with another kind of number has no edge there", () => {
+    expect(find("\u24EB", "a\u24EB \u24EBb")).toHaveLength(2);
+  });
   it("a note mark, a circled number or a fraction after a term is no digit", () => {
     for (const mark of ["\u00b2", "\u2460", "\u24eb", "\u00bd", "\u2160"]) {
       expect(find("world-class", `world-class${mark}`), mark).toEqual([{ start: 0, end: 11 }]);

@@ -49,6 +49,8 @@ export type LoadResult =
       nodes: Map<string, NodeInfo>;
       keyLines: Map<string, number>;
       nonStringKeys: NonStringKey[];
+      /** The text of each number as the file writes it, by path: the number in `value` may be rounded. */
+      numberText: Map<string, string>;
     }
   | { ok: false; path: string; errors: LoadError[] };
 
@@ -337,6 +339,7 @@ export function loadRulesFile(path: string): LoadResult {
   const nodes = new Map<string, NodeInfo>();
   const keyLines = new Map<string, number>();
   const nonStringKeys: NonStringKey[] = [];
+  const numberText = new Map<string, string>();
 
   // `forced` is the line of the alias we are inside: every node an alias names
   // reports that line. `open` holds the collections being walked, so an alias
@@ -373,6 +376,7 @@ export function loadRulesFile(path: string): LoadResult {
     if (isScalar(node)) {
       const style = node.type === undefined ? undefined : SCALAR_STYLES[node.type];
       nodes.set(p, style === undefined ? { line } : { line, style });
+      if (typeof node.value === "number" && node.source !== undefined) numberText.set(p, node.source);
       return;
     }
     nodes.set(p, { line });
@@ -415,5 +419,5 @@ export function loadRulesFile(path: string): LoadResult {
   };
   walk(doc.contents, "", 1);
 
-  return { ok: true, path, value, nodes, keyLines, nonStringKeys };
+  return { ok: true, path, value, nodes, keyLines, nonStringKeys, numberText };
 }

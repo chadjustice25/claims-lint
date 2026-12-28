@@ -246,6 +246,8 @@ function findYears(
   const out = new Map<number, "certain" | "likely">();
   const word = (k: number): string => (toks[k]?.kind === "word" ? (toks[k] as Tok).w : "");
   const spaced = (k: number): boolean => toks[k + 1] !== undefined && ws((toks[k] as Tok).e, (toks[k + 1] as Tok).s);
+  /** One run of whitespace, or one hyphen, between token k and the next: `2019 to 2023`, `2019-to-2023`. */
+  const apartOne = (k: number): boolean => spaced(k) || text.slice((toks[k] as Tok).e, (toks[k + 1] as Tok).s) === "-";
   const size = (k: number): number => (toks[k] as Tok).e - (toks[k] as Tok).s;
   const isYear = (k: number): boolean => {
     const t = toks[k];
@@ -370,10 +372,9 @@ function findYears(
       const gap = text.slice((toks[last] as Tok).e, nx.s);
       const joint = word(last + 1);
       let far = -1;
-      if (SPAN_GAP.test(gap) || (gap === "/" && d.kind === "year")) far = last + 1;
-      else if (joint === "to" || joint === "or" || (joint === "and" && before === "between")) {
-        if (toks[last + 2] !== undefined && spaced(last) && spaced(last + 1)) far = last + 2;
-      }
+      if (joint === "to" || joint === "or" || (joint === "and" && before === "between")) {
+        if (toks[last + 2] !== undefined && apartOne(last) && apartOne(last + 1)) far = last + 2;
+      } else if (SPAN_GAP.test(gap) || (gap === "/" && d.kind === "year")) far = last + 1;
       const farDate = far === -1 ? undefined : dateAt(far);
       if (farDate !== undefined && farDate.kind !== "day") {
         const end = farDate.last;
@@ -428,11 +429,13 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
     const t = toks[k];
     return t !== undefined && t.kind === "word" && (w === undefined || t.w === w) ? t : undefined;
   };
-  /** The word at k, joined to the token before it by one whitespace run. */
+  /** Do the words on either side belong to one form: `up to 12`, `up-to-12`, `five-hundred`? */
+  const linked = (from: number, to: number): boolean => ws(from, to) || hyphenJoin(from, to);
+  /** The word at k, linked to the token before it. */
   const next = (k: number, w: string): boolean => {
     const t = word(k, w);
     const p = toks[k - 1];
-    return t !== undefined && p !== undefined && ws(p.e, t.s);
+    return t !== undefined && p !== undefined && linked(p.e, t.s);
   };
 
   /** A number word below 100: `seven`, `twenty`, `twenty-five`, `twenty five`. */
@@ -446,7 +449,7 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
     const nx = word(k + 1);
     if (nx !== undefined) {
       const uu = UNITS.get(nx.w);
-      if (uu !== undefined && uu >= 1 && uu <= 9 && (hyphenJoin(t.e, nx.s) || ws(t.e, nx.s))) {
+      if (uu !== undefined && uu >= 1 && uu <= 9 && linked(t.e, nx.s)) {
         return { n: 2, v: tn + uu };
       }
     }
@@ -457,11 +460,11 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
   const additive = (k: number, v: string, n: number): Atom => {
     const prev = toks[k - 1] as Tok;
     let at = k;
-    if (word(k, "and") !== undefined && ws(prev.e, (toks[k] as Tok).s)) at = k + 1;
+    if (word(k, "and") !== undefined && linked(prev.e, (toks[k] as Tok).s)) at = k + 1;
     const s = small(at);
     const first = toks[at];
     const before = toks[at - 1];
-    if (s !== undefined && s.v >= 1 && first !== undefined && before !== undefined && ws(before.e, first.s)) {
+    if (s !== undefined && s.v >= 1 && first !== undefined && before !== undefined && linked(before.e, first.s)) {
       // `one hundred and two hundred` are two numbers: a number that a `hundred` or a `dozen`
       // follows starts one of its own.
       const after = at + s.n;
@@ -528,11 +531,11 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
     let b: Atom | undefined;
     let bk = -1;
     if (nx !== undefined) {
-      if (rangeDash(aEnd, nx.s)) {
-        bk = nk;
-      } else if ((word(nk, "to") !== undefined || word(nk, "or") !== undefined) && ws(aEnd, nx.s)) {
+      if (word(nk, "to") !== undefined || word(nk, "or") !== undefined) {
         const c = toks[nk + 1];
-        if (c !== undefined && ws(nx.e, c.s)) bk = nk + 1;
+        if (linked(aEnd, nx.s) && c !== undefined && linked(nx.e, c.s)) bk = nk + 1;
+      } else if (rangeDash(aEnd, nx.s)) {
+        bk = nk;
       }
       if (bk >= 0) b = atom(bk);
     }
@@ -607,13 +610,13 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
     (text[t.e] === "." || text[t.e] === ")") &&
     (text[t.e + 1] === undefined || text[t.e + 1] === " " || text[t.e + 1] === "\t" || text[t.e + 1] === "\n");
   /** A number that stands later in a hyphenated word (`level-6`, `tier-six`) belongs to that
-   *  word: the parts of a range and of a number word were read with their first part. */
+   *  word: the parts of a form (`10-to-12`, `five-hundred`) were read with its first part. */
   const laterPart = (t: Tok): boolean => t.s >= 2 && text[t.s - 1] === "-" && ALNUM_CHAR.test(text.slice(t.s - 2, t.s - 1));
 
   let k = 0;
   while (k < toks.length) {
     const t = toks[k] as Tok;
-    if (listMarker(t) || laterPart(t)) {
+    if (listMarker(t) || (laterPart(t) && lead(k) === undefined)) {
       k++;
       continue;
     }
@@ -643,7 +646,7 @@ export function findNumbers(text: string, lineStart = false): NumberExpr[] {
       if (l !== undefined) {
         const nt = toks[k + l.n];
         const prev = toks[k + l.n - 1] as Tok;
-        const e = nt !== undefined && ws(prev.e, nt.s) ? expr(k + l.n) : undefined;
+        const e = nt !== undefined && linked(prev.e, nt.s) ? expr(k + l.n) : undefined;
         if (e !== undefined && e.plain) {
           const v = l.kind === "more" ? step(e.v) : e.v;
           k = emit(k, l.n + e.n, e.end, v, false, l.kind !== "upto");

@@ -100,6 +100,11 @@ describe("T-VAL V18: an entry that permits nothing in its own fixture", () => {
     // Neither the anchor nor the near term is inside the match.
     const dead = yaml.replace("Conversational Spanish only.", "Spanish is conversational.");
     expect(errs(dead)).toEqual([V18(dead, "JD-004", "JD-004-A1")]);
+    // A near term that `against` leaves out is never masked by the entry (DESIGN.md 3.2).
+    const other = (against: string): string =>
+      yaml.replace('["Spanish"], words', '["Spanish", "French"], words').replace('        reason: "r"\n        fixture: "Conv', `        against: ["${against}"]\n        reason: "r"\n        fixture: "Conv`);
+    expect(errs(other("Spanish"))).toEqual([]);
+    expect(errs(other("French"))).toEqual([V18(other("French"), "JD-004", "JD-004-A1")]);
   });
 
   it("is valid when the match covers a noun of a ceiling rule, and V18 when it does not", () => {

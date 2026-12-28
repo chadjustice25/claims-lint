@@ -65,6 +65,27 @@ describe("T-VAL V14 (B-F7): a max that is rounded when it is read", () => {
     expect(errors(file(rule("AB-001", "1.1234567")))).toEqual(["V14 10 AB-001: max out of range"]);
     expect(errors(file(rule("AB-001", '"5"')))).toEqual(["V14 10 AB-001: max out of range"]);
   });
+  it("reads the number behind an alias, whatever the anchor is called", () => {
+    // The anchor is named like another number: its name is not the text of the number.
+    const yaml = (max: string): string => file(rule("AB-001", `&7 ${max}`), rule("AB-002", "*7"));
+    expect(errors(yaml("5"))).toEqual([]);
+    expect(errors(yaml("9007199254740995"))).toEqual(["V14 10 AB-001: max out of range", "V14 21 AB-002: max out of range"]);
+  });
+  it("judges a number with a huge exponent without failing", () => {
+    for (const bad of ["1e400", "1e-400", "1e-99999999999", "1e99999999999"]) {
+      expect(errors(file(rule("AB-001", bad))), bad).toEqual(["V14 10 AB-001: max out of range"]);
+    }
+    for (const ok of ["0e-99999999999", "0e5", "0.0"]) expect(errors(file(rule("AB-001", ok))), ok).toEqual([]);
+  });
+  it("needs no second look at the file", () => {
+    const path = join(dir, "rules.yaml");
+    writeFileSync(path, file(rule("AB-001", "9007199254740995")));
+    const loaded = loadRulesFile(path);
+    rmSync(path);
+    if (!loaded.ok) throw new Error("loader failed");
+    const r = validateRules(loaded);
+    expect(r.ok ? [] : r.errors.map((e) => e.message)).toEqual(["AB-001: max out of range"]);
+  });
   it("a value with no change in the number is read from the text, not compared as a number", () => {
     // 9007199254740996 is a double, and is the number in the file; 9007199254740997 is not.
     expect(errors(file(rule("AB-001", "9007199254740996")))).toEqual([]);

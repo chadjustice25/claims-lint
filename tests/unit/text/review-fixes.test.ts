@@ -253,7 +253,6 @@ describe("T-NORM-09 (N-1): note marks", () => {
     expect(at(run("Mentored \u2465 engineers"), "JD-003")).toEqual(["JD-003 1:10"]);
     expect(at(run("Mentored 3 engineers\u2465"), "JD-003")).toEqual([]);
   });
-  it.todo("023: the matcher finds world-class before ², ①, <sup>2</sup> and [^1] (src/match: a digit is Nd)");
 });
 
 describe("T-NORM-03 (A-F11): U+0085 is a line break", () => {

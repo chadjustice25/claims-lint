@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { judge } from "./pipeline.js";
-import { allowEntry, at, brief, ceiling, fileOf, forbid, requireWith, run } from "./rules.js";
+import type { Checked } from "../../../src/engine/types.js";
+import { judge, pieces } from "./pipeline.js";
+import { allowEntry, at, brief, ceiling, fileOf, forbid, requireWith, run, runChecked } from "./rules.js";
 
 // The findings of the outside review (docs/reviews/m1-014-021_gpt-6.3-astra_A.md and _B.md) that lie
 // in the rule types and the matcher. Each test names its finding. DESIGN.md 3.2, 3.3, 4.4, 4.7 to 4.10.
@@ -277,6 +278,17 @@ describe("T-NUM-11 (N-3): `or more` straight after the noun or unit", () => {
     expect(run(w2, "12 hours a day or more").findings).toEqual([]);
     expect(run(w2, "12 hours or less").findings).toEqual([]);
     expect(run(w2, "12 hours, or more").findings).toEqual([]);
+  });
+  it("`or more` that starts the next segment belongs to that one", () => {
+    // A heading line is a segment of its own, and so is the paragraph under it.
+    expect(judge(fileOf(w2), w2, "# Lasts 12 hours\nor more of the usual text.\n", "md").findings).toEqual([]);
+    // With `newline_is_boundary`, so is each line.
+    const split = pieces("Lasts 12 hours\nor more.", "txt", { newlineIsBoundary: true })[0]?.checked as Checked;
+    expect(runChecked(w2, split).findings).toEqual([]);
+    expect(reasons(run(w2, "Lasts 12 hours\nor more."))).toHaveLength(1);
+  });
+  it("a number that is open-ended already keeps its own phrase", () => {
+    expect(reasons(run(w2, "Lasts 12+ hours or more."))).toEqual(['WL-002 12+ exceeds ceiling 12 in "12+ hours"']);
   });
   it("`or more` on the next line is still straight after, and a sentence end is not", () => {
     expect(reasons(run(w2, "Battery lasts 12 hours\nor more."))).toHaveLength(1);
