@@ -3,6 +3,7 @@ import { flatten, flattenDetailed } from "../../../src/text/markdown.js";
 import { isNoteMark, mapped, normalize } from "../../../src/text/normalize.js";
 import { regionText } from "../../../src/text/region.js";
 import { problems } from "./mdhelp.js";
+import { limitMs } from "../../speed.js";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -69,7 +70,7 @@ describe("flatten: property test with a fixed seed", () => {
       if (bad.length >= 5) break;
     }
     expect(bad).toEqual([]);
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(5000));
   });
 
   it("flattening the same document twice gives the same value", () => {

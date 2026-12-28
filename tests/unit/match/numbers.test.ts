@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compareDecimal, findNumbers, orMoreAfter } from "../../../src/match/numbers.js";
 import type { NumberExpr } from "../../../src/match/numbers.js";
+import { limitMs } from "../../speed.js";
 
 // DESIGN.md 4.10. Each row: the text and every expression found, as
 // [the text of its span, value, range, open]. The span is checked as an
@@ -241,7 +242,7 @@ describe("T-NUM: years and dates are marked", () => {
       findNumbers(u.repeat(20_000));
     }
     findNumbers(`2019${" ".repeat(200_000)}2019`);
-    expect(performance.now() - t0).toBeLessThan(5_000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(5_000));
   });
 });
 
@@ -346,7 +347,7 @@ describe("T-NUM: worst cases are linear", () => {
       const a = performance.now();
       const r = findNumbers(t);
       const ms = performance.now() - a;
-      expect(ms).toBeLessThan(2000);
+      expect(ms).toBeLessThan(limitMs(2000));
       for (let i = 1; i < r.length; i++) expect((r[i] as NumberExpr).start).toBeGreaterThanOrEqual((r[i - 1] as NumberExpr).end);
     });
   }
@@ -354,7 +355,7 @@ describe("T-NUM: worst cases are linear", () => {
     for (const t of [" ".repeat(200000), "1".repeat(200000), "5" + " ".repeat(200000) + "to" + " ".repeat(200000) + "6", "5,".repeat(100000)]) {
       const a = performance.now();
       findNumbers(t);
-      expect(performance.now() - a).toBeLessThan(2000);
+      expect(performance.now() - a).toBeLessThan(limitMs(2000));
     }
   });
 });
@@ -582,6 +583,6 @@ describe("T-NUM (B-F18): a long run of hyphenated numbers is linear", () => {
     const t0 = performance.now();
     const r = findNumbers("power " + "1-".repeat(100_000) + "1%");
     expect(r.length).toBeGreaterThan(0);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(1000));
   });
 });

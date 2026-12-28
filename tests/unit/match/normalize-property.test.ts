@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compileTerm, findTerm } from "../../../src/match/terms.js";
 import { mapped, normalize } from "../../../src/text/normalize.js";
 import { mustFailFixtures } from "./examples.js";
+import { limitMs } from "../../speed.js";
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -68,6 +69,6 @@ describe("T-NORM-06: hidden characters and look-alikes never change a finding", 
       }
     }
     expect(compared).toBeGreaterThan(500);
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(5000));
   });
 });

@@ -4,6 +4,7 @@ import { mapped, normalize } from "../../../src/text/normalize.js";
 import type { Span } from "../../../src/text/types.js";
 import type { CaseMode } from "../../../src/rules/schema.js";
 import { mustFailFixtures } from "./examples.js";
+import { limitMs } from "../../speed.js";
 
 function find(term: string, text: string, mode: CaseMode = "insensitive"): Span[] {
   return findTerm(compileTerm(term, mode), text);
@@ -100,7 +101,7 @@ describe("matching is linear", () => {
     for (const term of ["a b", "a-b", "a - b", "a - - b", " b", "-b", "- b", "a -"]) {
       expect(find(term, text), term).toEqual([]);
     }
-    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(2000));
   });
 });
 
@@ -196,7 +197,7 @@ describe("T-TERM-07 (B-F1): every occurrence, overlapping ones too", () => {
     const text = "a ".repeat(100_000);
     const t0 = performance.now();
     expect(find("a a", text)).toHaveLength(99_999);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(performance.now() - t0).toBeLessThan(limitMs(1000));
   });
   it("overlapping occurrences of terms with flexible hyphens and whitespace", () => {
     expect(find("a-a", "a-a-a")).toEqual([{ start: 0, end: 3 }, { start: 2, end: 5 }]);

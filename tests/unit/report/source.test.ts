@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LineIndex, showInvisible, textLine } from "../../../src/report/source.js";
 import { positionAt } from "../../../src/text/decode.js";
+import { limitMs } from "../../speed.js";
 
 describe("LineIndex positions", () => {
   it("agrees with positionAt on every offset of a text with astral characters", () => {
@@ -20,7 +21,7 @@ describe("LineIndex positions", () => {
     const t0 = Date.now();
     let last = 0;
     for (let i = 0; i < 20000; i++) last = ix.position(i * 15).col;
-    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(Date.now() - t0).toBeLessThan(limitMs(2000));
     expect(last).toBeGreaterThan(1);
   });
 });
@@ -46,6 +47,6 @@ describe("the text: line", () => {
     const ix = new LineIndex("single-handedly ".repeat(20000));
     const t0 = Date.now();
     for (let i = 0; i < 20000; i++) textLine(ix, 1, i * 16);
-    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(Date.now() - t0).toBeLessThan(limitMs(2000));
   });
 });

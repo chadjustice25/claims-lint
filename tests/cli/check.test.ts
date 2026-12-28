@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { claims, forbidRules, JANE, RESULT, ROOT, workDir, write } from "./helpers.js";
+import { limitMs } from "../speed.js";
 
 const BAD_MD =
   "# Jane Doe\n\nLarkspur Analytics, Senior Data Engineer, 05/2019 - 03/2023\n" +
@@ -763,7 +764,7 @@ describe("worst cases", () => {
     write(dir, "line.txt", "single-handedly ".repeat(20000) + "\n");
     const t0 = Date.now();
     const r = claims(["check", "line.txt", "--rules", "rules.yaml"], { dir });
-    expect(Date.now() - t0).toBeLessThan(10000);
+    expect(Date.now() - t0).toBeLessThan(limitMs(10000));
     expect(r.code).toBe(1);
     expect(r.last).toBe("FAIL claims-lint: 20000 errors, 0 advisory in 1 of 1 files (5 rules, 0 allowed)");
     expect(r.lines.filter((l) => l.startsWith("line.txt:1:")).length).toBe(20000);
@@ -815,7 +816,7 @@ describe("T-MD-02 (A-F1), T-NSZ-05 (A-F21), T-NSZ-19 (A-F25): the review's own c
   it("T-NSZ-19 (A-F25): 101 quotations deep is ERROR at once; 100 is read", () => {
     const t0 = Date.now();
     const r = md(">".repeat(199989) + "world-class\n");
-    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(Date.now() - t0).toBeLessThan(limitMs(5000));
     expect(r.code).toBe(3);
     expect(r.last).toBe('ERROR claims-lint: "-":1: quotations or lists nested more than 100 deep');
     const ok = md(">".repeat(100) + " world-class\n");

@@ -5,11 +5,12 @@ import type { Format, Rule } from "../../../src/rules/schema.js";
 import { passes, selectLines, selectorsOf } from "../../../src/text/lines.js";
 import { EXAMPLE_FILES, loadExample, pieces } from "./pipeline.js";
 import type { Piece } from "./pipeline.js";
+import { limitMs } from "../../speed.js";
 
 // Worst cases: each input is run through every rule of both example files, and
 // none throws, each takes under 2 seconds in all.
 
-const LIMIT_MS = 2000;
+const LIMIT_MS = limitMs(2000);
 const loaded = EXAMPLE_FILES.map((f) => loadExample(f));
 const all: { rule: Rule; defaults: (typeof loaded)[number]["defaults"] }[] = loaded.flatMap((f) =>
   f.rules.map((rule) => ({ rule, defaults: f.defaults })),
@@ -173,8 +174,8 @@ describe("1 MB of mixed prose with every rule", () => {
     const { ms, results } = everyRule(text);
     const total = performance.now() - t0;
     expect(results.size).toBe(all.length);
-    expect(ms).toBeLessThan(10000);
-    expect(total).toBeLessThan(10000);
+    expect(ms).toBeLessThan(limitMs(10000));
+    expect(total).toBeLessThan(limitMs(10000));
     // The mix has every kind of finding, so the run was not empty.
     for (const id of ["JD-001", "JD-002", "JD-003", "JD-004", "JD-007", "WL-001", "WL-002", "WL-003", "WL-004", "WL-005"]) {
       expect((results.get(id) as RuleResult).findings.length, id).toBeGreaterThan(0);
@@ -186,7 +187,7 @@ describe("1 MB of mixed prose with every rule", () => {
     let i = 0;
     while (text.length < 1_000_000) text += (sentences[i++ % sentences.length] as string) + "\n";
     const { ms, results } = everyRule(text, "md");
-    expect(ms).toBeLessThan(10000);
+    expect(ms).toBeLessThan(limitMs(10000));
     expect((results.get("JD-003") as RuleResult).findings.length).toBeGreaterThan(0);
   });
 });

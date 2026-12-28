@@ -4,8 +4,9 @@ import { flatten, flattenDetailed } from "../../../src/text/markdown.js";
 import { regionText } from "../../../src/text/region.js";
 import { findScope } from "../../../src/text/scope.js";
 import { problems, whole } from "./mdhelp.js";
+import { limitMs } from "../../speed.js";
 
-const LIMIT_MS = 2000;
+const LIMIT_MS = limitMs(2000);
 
 function timed<T>(f: () => T): { value: T; ms: number } {
   const t = performance.now();
