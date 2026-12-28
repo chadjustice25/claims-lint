@@ -2,7 +2,7 @@ import type { ForbidRule } from "../rules/schema.js";
 import type { Span } from "../text/types.js";
 import { AllowSet, countMasked, occurrences, termKey } from "./allow.js";
 import { indexOf, quote, resolveOverlaps } from "./context.js";
-import { nearHits } from "./near.js";
+import { NearList, nearHits } from "./near.js";
 import type { Checked, Finding, RuleOptions, RuleResult } from "./types.js";
 
 // forbid (DESIGN.md 4.8).
@@ -14,9 +14,10 @@ export function runForbid(rule: ForbidRule, t: Checked, opts: RuleOptions): Rule
   const nearKeys = (rule.near?.terms ?? []).map((n) => termKey(n, mode));
   const allow = new AllowSet(rule.allow, mode, text, nearKeys);
 
-  // Near occurrences inside an allow match are absent.
+  // A near occurrence inside an allow match is absent for its own term when the entry's
+  // `against` lists that term (DESIGN.md 3.2).
   const nears = (rule.near?.terms ?? []).map((n) => occurrences([n], mode, text));
-  const lists = nears.map((l) => l.filter((o) => !allow.any(o)));
+  const lists = nears.map((l, j) => new NearList(l.filter((o) => !allow.maskedFor(o, j)), text, ix));
 
   const findings: Finding[] = [];
   const reported: Span[] = [];
@@ -52,6 +53,6 @@ export function runForbid(rule: ForbidRule, t: Checked, opts: RuleOptions): Rule
   }
   return {
     findings: resolveOverlaps(findings),
-    allowed: countMasked(rule.id, allow, anchors.concat(...nears), reported, t, opts),
+    allowed: countMasked(rule.id, allow, anchors, nears, reported, t, opts),
   };
 }

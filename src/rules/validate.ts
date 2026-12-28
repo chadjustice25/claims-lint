@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { parseDocument } from "yaml";
 import { AllowSet, occurrences, termKey } from "../engine/allow.js";
+import { decimalString } from "../engine/ceiling.js";
 import { mapped, normalize } from "../text/normalize.js";
 import type { LoadResult } from "./load.js";
 import {
@@ -149,6 +152,64 @@ function masksSomething(rule: Exclude<Rule, { type: "require_with" }>, entry: Al
   return occurrences(own, mode, text).some((span) => set.any(span));
 }
 
+/** An exact decimal in its plainest form (no `+`, no leading zeros, no trailing zeros after the
+ *  point), from the text of a YAML number: `5`, `0.50`, `1e3`, `0x10`. Undefined for any other text. */
+function plainDecimal(source: string): string | undefined {
+  const t = source.trim();
+  let digits: string;
+  let exp = 0;
+  if (/^0[xo][0-9a-f]+$/iu.test(t)) {
+    digits = BigInt(t.toLowerCase()).toString();
+  } else {
+    const m = /^\+?(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/u.exec(t);
+    if (m === null || (m[1] === "" && (m[2] ?? "") === "")) return undefined;
+    const frac = m[2] ?? "";
+    digits = (m[1] as string) + frac;
+    exp = (m[3] === undefined ? 0 : parseInt(m[3], 10)) - frac.length;
+  }
+  if (exp > 400) return undefined;
+  let whole: string;
+  let fraction = "";
+  if (exp >= 0) {
+    whole = digits + "0".repeat(exp);
+  } else if (-exp >= digits.length) {
+    whole = "0";
+    fraction = "0".repeat(-exp - digits.length) + digits;
+  } else {
+    whole = digits.slice(0, digits.length + exp);
+    fraction = digits.slice(digits.length + exp);
+  }
+  whole = whole.replace(/^0+(?=\d)/u, "");
+  fraction = fraction.replace(/0+$/u, "");
+  return fraction === "" ? whole : `${whole}.${fraction}`;
+}
+
+/** The text of each rule's `max`, as the file writes it, by rule index; undefined when the file
+ *  cannot be read again. The loader keeps only the number, and a number can be rounded. */
+function maxSources(path: string): Map<number, string> | undefined {
+  try {
+    const text = readFileSync(path, "utf8").replace(/^\uFEFF/u, "").replace(/\r\n?/gu, "\n");
+    const doc = parseDocument(text, { version: "1.2", schema: "core", uniqueKeys: false });
+    const out = new Map<number, string>();
+    for (let i = 0; ; i++) {
+      if (!doc.hasIn(["rules", i])) break;
+      const node = doc.getIn(["rules", i, "max"], true) as { source?: unknown } | null | undefined;
+      if (node !== null && node !== undefined && typeof node.source === "string") out.set(i, node.source);
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Is the number read from the file exactly the number in it (DESIGN.md 1.7, V14)? A number that
+ *  was rounded when it was read, such as `9007199254740995`, is not. */
+function readExactly(source: string | undefined, value: number): boolean {
+  if (source === undefined) return true;
+  const written = plainDecimal(source);
+  return written === undefined || written === plainDecimal(decimalString(value));
+}
+
 export function validateRules(
   loaded: Extract<LoadResult, { ok: true }>,
 ): ValidateResult {
@@ -160,6 +221,7 @@ export function validateRules(
     nonString.set(k.parent, list);
   }
   const errors: ValidationError[] = [];
+  let sources: Map<number, string> | undefined;
 
   const add = (code: string, line: number, message: string): void => {
     errors.push({ code, line, message });
@@ -1005,7 +1067,12 @@ export function validateRules(
           add("V14", line, `${id}: max out of range`);
         } else {
           const mv = r["max"];
-          if (typeof mv === "number" && Number.isFinite(mv) && mv >= 0 && Number(mv.toFixed(6)) === mv) {
+          sources ??= maxSources(loaded.path);
+          const ruleIndex = parseInt(path.slice(path.indexOf("[") + 1), 10);
+          if (
+            typeof mv === "number" && Number.isFinite(mv) && mv >= 0 && Number(mv.toFixed(6)) === mv &&
+            readExactly(sources?.get(ruleIndex), mv)
+          ) {
             max = mv;
           } else {
             add("V14", valueLine(join(path, "max"), line), `${id}: max out of range`);

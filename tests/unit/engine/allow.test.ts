@@ -276,12 +276,16 @@ describe("T-ALLOW-04: permitted phrases inside and over each other", () => {
       allowed: [{ ...at("It was reviewed by an outside expert.", "expert"), rule: "XX-001", allow: "XX-001-A1" }],
     });
   });
-  it("overlapping permitted terms are counted once, as the longer", () => {
+  // DESIGN.md 3.3 (B-F16): occurrences that overlap are counted each.
+  it("overlapping masked occurrences are counted each, the longer first", () => {
     const t = "A world class team player award.";
     const r = forbid({
       terms: ["world class", "world class team"],
       allow: [allowEntry("XX-001-A1", ["world class team player award"])],
     });
-    expect(run(r, t).allowed).toEqual([{ ...at(t, "world class team"), rule: "XX-001", allow: "XX-001-A1" }]);
+    expect(run(r, t).allowed).toEqual([
+      { ...at(t, "world class team"), rule: "XX-001", allow: "XX-001-A1" },
+      { ...at(t, "world class"), rule: "XX-001", allow: "XX-001-A1" },
+    ]);
   });
 });

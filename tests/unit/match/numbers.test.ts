@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareDecimal, findNumbers } from "../../../src/match/numbers.js";
+import { compareDecimal, findNumbers, orMoreAfter } from "../../../src/match/numbers.js";
 import type { NumberExpr } from "../../../src/match/numbers.js";
 
 // DESIGN.md 4.10. Each row: the text and every expression found, as
@@ -118,7 +118,8 @@ describe("T-NUM: ranges", () => {
     ["3 to x", one("3", "3")],
     ["3 to\n\n5", [["3", "3", false, false], ["5", "5", false, false]]],
     ["3 to\n5", one("3 to\n5", "5", true)],
-    ["3-5-8", [["3-5", "5", true, false], ["8", "8", false, false]]],
+    // DESIGN.md 4.10: a number later in a hyphenated word belongs to that word.
+    ["3-5-8", one("3-5", "5", true)],
     ["from 3", one("3", "3")],
     ["between 3 or 5", one("3 or 5", "5", true)],
   ]);
@@ -227,7 +228,8 @@ describe("T-NUM: years and dates are marked", () => {
     ["5/12", ["5: count", "12: count"]],
     ["120/2019", ["120: count", "2019: count"]],
     ["in 2019 or 5", ["2019 or 5: count"]],
-    ["May 12", ["12: count"]],
+    // DESIGN.md 4.10: the day of a month name with its capital counts only when its noun comes straight after.
+    ["May 12", ["12: likely"]],
     ["May\n\n2019", ["2019: count"]],
     ["Mayor 2019", ["2019: count"]],
     ["within 2019", ["2019: count"]],
@@ -250,7 +252,7 @@ describe("T-NUM: edges, hyphenated words and units", () => {
     ["8-data-engineers", one("8", "8")],
     ["fourteen-hour", one("fourteen", "14")],
     ["a 6-engineer team", one("6", "6")],
-    ["x-6", one("6", "6")],
+    ["x-6", []],
     ["40%", one("40", "40")],
     ["30.5 percent", one("30.5", "30.5")],
     ["31 per cent", one("31", "31")],
@@ -283,7 +285,7 @@ describe("T-NUM: text that only looks like a number expression finds nothing", (
   });
   it("a range does not form around a number that touches a letter", () => {
     expect(findNumbers("3-5x")).toEqual([{ start: 0, end: 1, value: "3", range: false, open: false }]);
-    expect(findNumbers("x3-5")).toEqual([{ start: 3, end: 4, value: "5", range: false, open: false }]);
+    expect(findNumbers("x3-5")).toEqual([]);
   });
 });
 
@@ -354,5 +356,189 @@ describe("T-NUM: worst cases are linear", () => {
       findNumbers(t);
       expect(performance.now() - a).toBeLessThan(2000);
     }
+  });
+});
+
+describe("T-NUM (B-F5): `between` takes the `and` that gives a range", () => {
+  table([
+    ["between one hundred and two hundred", one("between one hundred and two hundred", "200", true)],
+    ["between one hundred and fifty and two hundred", one("between one hundred and fifty and two hundred", "200", true)],
+    ["between one hundred and two hundred fifty", one("between one hundred and two hundred fifty", "250", true)],
+    ["between 100 and 200", one("between 100 and 200", "200", true)],
+    ["between one hundred and fifty", one("one hundred and fifty", "150")],
+    ["one hundred and two hundred", [["one hundred", "100", false, false], ["two hundred", "200", false, false]]],
+    ["one hundred and two dozen", [["one hundred", "100", false, false], ["two dozen", "24", false, false]]],
+    ["one hundred and two", one("one hundred and two", "102")],
+  ]);
+});
+
+describe("T-NUM (B-F15): a decimal that touches a letter holds no number", () => {
+  it("`13.5V` and `13.5k` find nothing, and a number after them is still found", () => {
+    for (const t of ["13.5V", "13.5k", "13.5M", "13.5th", "0.5x", "13.5V."]) expect(findNumbers(t), t).toEqual([]);
+    expect(findNumbers("13.5V, 12 hours").map((n) => n.value)).toEqual(["12"]);
+    expect(findNumbers("13.5 hours").map((n) => n.value)).toEqual(["13.5"]);
+  });
+});
+
+describe("T-NUM (B-F13): the number of a list marker", () => {
+  const values = (text: string, lineStart: boolean): string[] => findNumbers(text, lineStart).map((n) => n.value);
+  it("is no number at the start of a line, with `.` or `)` and a space, a tab or the end", () => {
+    expect(values("6. Mentored 3 engineers.", true)).toEqual(["3"]);
+    expect(values("7) Mentored four engineers.", true)).toEqual(["4"]);
+    expect(values("  13. 12 hours", true)).toEqual(["12"]);
+    expect(values("8.\t3-5 engineers", true)).toEqual(["5"]);
+    expect(values("9.", true)).toEqual([]);
+  });
+  it("is a number elsewhere: mid-line, without a space after it, or as a decimal", () => {
+    expect(values("6. Mentored 3 engineers.", false)).toEqual(["6", "3"]);
+    expect(values("6.5 engineers", true)).toEqual(["6.5"]);
+    expect(values("6.x", true)).toEqual(["6"]);
+    expect(values("6,000 engineers", true)).toEqual(["6000"]);
+    expect(values("Item 6. Engineers", true)).toEqual(["6"]);
+  });
+});
+
+describe("T-NUM (B-F14): a number later in a hyphenated word", () => {
+  const values = (text: string): string[] => findNumbers(text).map((n) => n.value);
+  it("is no number: `level-6`, `grade-7`, `tier-six`, `x-6`", () => {
+    for (const t of ["level-6 engineers", "grade-7", "tier-six", "x-6", "x3-5", "Q-3"]) expect(values(t), t).toEqual([]);
+  });
+  it("but the parts of a range and of a number word are read with their first part", () => {
+    expect(values("6-10-person")).toEqual(["10"]);
+    expect(values("twenty-five")).toEqual(["25"]);
+    expect(values("3-5")).toEqual(["5"]);
+    expect(values("6-engineer")).toEqual(["6"]);
+    expect(values("8-data-engineers")).toEqual(["8"]);
+  });
+  it("a number after a hyphen with a space, or after a bracket, is a number", () => {
+    expect(values("x - 6")).toEqual(["6"]);
+    expect(values("(-6)")).toEqual(["6"]);
+    expect(values("level -6")).toEqual(["6"]);
+  });
+});
+
+describe("T-NUM (N-3): where `or more` ends", () => {
+  it("straight after a noun or unit, one run of whitespace between", () => {
+    const t = "12 hours or more.";
+    expect(orMoreAfter(t, 8)).toBe(16);
+    expect(orMoreAfter("30% or longer", 3)).toBe(13);
+    expect(orMoreAfter("x or greater", 1)).toBe(12);
+    expect(orMoreAfter("x\nor HIGHER", 1)).toBe(11);
+  });
+  it("not after a comma, a second run, a blank line or part of a word", () => {
+    expect(orMoreAfter("12 hours, or more", 8)).toBeUndefined();
+    expect(orMoreAfter("12 hours a day or more", 8)).toBeUndefined();
+    expect(orMoreAfter("12 hours\n\nor more", 8)).toBeUndefined();
+    expect(orMoreAfter("12 hours or morel", 8)).toBeUndefined();
+    expect(orMoreAfter("12 hours or less", 8)).toBeUndefined();
+    expect(orMoreAfter("12 hoursor more", 8)).toBeUndefined();
+  });
+  it("`12 or longer`, `12 or greater` and `12 or higher` read as `12 or more` does", () => {
+    for (const w of ["longer", "greater", "higher"]) {
+      expect(findNumbers(`12 or ${w} hours`).map((n) => [n.value, n.open])).toEqual([["12", true]]);
+    }
+  });
+});
+
+describe("T-NUM (B-F3): a range with a number in words is no range of years", () => {
+  // B-F9, B-F10, B-F11 and N-2 have their rows in "years and dates, every row of both tables".
+  const years = (text: string): string[] =>
+    findNumbers(text).map((n) => `${text.slice(n.start, n.end)}: ${n.year ?? "count"}`);
+  it("`from 2000 to ten` is a count, `from 2000 to 2010` is not", () => {
+    expect(years("in 2000 to ten")).toEqual(["2000 to ten: count"]);
+    expect(years("from 2000 to ten")).toEqual(["from 2000 to ten: count"]);
+    expect(years("from ten to 2000")).toEqual(["from ten to 2000: count"]);
+    expect(years("from 2000 to 10")).toEqual(["from 2000 to 10: count"]);
+    expect(years("from 2000 to 2010")).toEqual(["from 2000 to 2010: likely"]);
+    expect(years("between 2000 and a hundred")).toEqual(["between 2000 and a hundred: count"]);
+  });
+});
+
+describe("T-NUM: years and dates, every row of both tables (B-F9) (B-F10) (B-F11) (N-2)", () => {
+  const years = (text: string): string[] =>
+    findNumbers(text).map((n) => `${text.slice(n.start, n.end)}: ${n.year ?? "count"}`);
+  const rows: [string, string[]][] = [
+    // Never a count: after since, until, during.
+    ["since 2019", ["2019: certain"]],
+    ["until 2019", ["2019: certain"]],
+    ["during 2019", ["2019: certain"]],
+    // Never a count: in a date, with a month name.
+    ["May 2019", ["2019: certain"]],
+    ["15 March 2019", ["15: certain", "2019: certain"]],
+    ["March 15, 2019", ["15: certain", "2019: certain"]],
+    ["March 15 2019", ["15: certain", "2019: certain"]],
+    ["March 15,2019", ["15: certain", "2019: certain"]],
+    // Never a count: slashes or hyphens, the year first or last (B-F11, N-2).
+    ["05/2019", ["05: certain", "2019: certain"]],
+    ["12/05/2019", ["12: certain", "05: certain", "2019: certain"]],
+    ["2020/12/31", ["2020: certain", "12: certain", "31: certain"]],
+    ["2020/12", ["2020: certain", "12: certain"]],
+    // (a hyphen reads as a range, so the date is one expression, and the part after a second hyphen is no number)
+    ["2024-03-15", ["2024-03: certain"]],
+    ["15-03-2024", ["15-03: certain"]],
+    ["03-2024", ["03-2024: certain"]],
+    ["2024-03", ["2024-03: certain"]],
+    ["2019-12", ["2019-12: certain"]],
+    // Never a count: a range with a date, Present or Current on the other side, or spaces around the dash.
+    ["2019 - 2023", ["2019: certain", "2023: certain"]],
+    ["2019 \u2013 Present", ["2019: certain"]],
+    ["2019 to Current", ["2019: certain"]],
+    ["May 2018 - 2019", ["2018: certain", "2019: certain"]],
+    // Never a count: a year after a year that is none (N-2 and the list row).
+    ["in 2019, 2020 and 2021", ["2019: certain", "2020: certain", "2021: certain"]],
+    ["2019, 2020, 2021", ["2019: certain", "2020: certain", "2021: certain"]],
+    ["2019, 2020 & 2021", ["2019: certain", "2020: certain", "2021: certain"]],
+    ["2019, or 2020", ["2019: certain", "2020: certain"]],
+    // Never a count: straight before a comma, a colon, a semicolon or a closing bracket.
+    ["By 2020, engineers", ["2020: certain"]],
+    ["Q3 2019: engineers", ["2019: certain"]],
+    ["by 2020; engineers", ["2020: certain"]],
+    ["(since 2020) engineers", ["2020: certain"]],
+    ["[2020] engineers", ["2020: certain"]],
+    ["(2020) engineers", ["2020: certain"]],
+    // A count only when its noun is straight after: after in or from.
+    ["in 2019", ["2019: likely"]],
+    ["from 2019", ["2019: likely"]],
+    // A count only when its noun is straight after: a range or pair of two years (B-F9, B-F10).
+    ["2019-2023", ["2019-2023: likely"]],
+    ["2019 to 2023", ["2019 to 2023: likely"]],
+    ["2019 or 2020", ["2019 or 2020: likely"]],
+    ["In 2019 or 2020, engineers", ["2019 or 2020: likely"]],
+    ["between 2019 and 2023", ["between 2019 and 2023: likely"]],
+    ["2019/2020", ["2019: likely", "2020: likely"]],
+    ["2019-20", ["2019-20: likely"]],
+    ["2019/20", ["2019: likely", "20: likely"]],
+    ["1999-00", ["1999-00: likely"]],
+    ["1999/00", ["1999: likely", "00: likely"]],
+    ["1999-2000", ["1999-2000: likely"]],
+    ["2098-99", ["2098-99: likely"]],
+    // A count only when its noun is straight after: the day of a month name with its capital.
+    ["March 15", ["15: likely"]],
+    ["on March 15,", ["15: likely"]],
+    ["In May 12 engineers joined", ["12: likely"]],
+    ["15 March", ["15: certain"]],
+    ["on 15 March,", ["15: certain"]],
+    // Counts.
+    ["2019 engineers", ["2019: count"]],
+    ["In May 12 engineers", ["12: likely"]],
+    ["may 12 engineers", ["12: count"]],
+    ["15 march", ["15: count"]],
+    ["2019 and 2023", ["2019: count", "2023: count"]],
+    ["2019, 2020", ["2019: certain", "2020: certain"]],
+    ["2099-00", ["2099-00: count"]],
+    ["2019-19", ["2019-19: count"]],
+    ["2019-15", ["2019-15: count"]],
+    ["2019 or more", ["2019 or more: count"]],
+    ["2019+", ["2019+: count"]],
+  ];
+  for (const [text, want] of rows) it(JSON.stringify(text), () => expect(years(text)).toEqual(want));
+});
+
+describe("T-NUM (B-F18): a long run of hyphenated numbers is linear", () => {
+  it("200 KB of `1-1-1-...`", () => {
+    const t0 = performance.now();
+    const r = findNumbers("power " + "1-".repeat(100_000) + "1%");
+    expect(r.length).toBeGreaterThan(0);
+    expect(performance.now() - t0).toBeLessThan(1000);
   });
 });

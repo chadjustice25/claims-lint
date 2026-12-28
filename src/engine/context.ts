@@ -86,13 +86,23 @@ export function firstSolid(text: string, s: Span): number {
 }
 
 /** Text as a reason quotes it: whitespace collapsed to single spaces, and above
- *  60 characters cut to the first 57 and `...` (DESIGN.md 4.8). */
+ *  60 characters cut to the first 57 and `...` (DESIGN.md 4.8). Only as much of the text
+ *  is read as the quote needs, so quoting a long phrase takes constant time. */
 export function quote(s: string): string {
-  const c = s.replace(/\s+/gu, " ");
-  if (c.length <= 60) return c;
-  const cps = Array.from(c);
-  if (cps.length <= 60) return c;
-  return cps.slice(0, 57).join("") + "...";
+  const out: string[] = [];
+  let run = false;
+  for (const ch of s) {
+    if (isSpace(ch)) {
+      if (run) continue;
+      run = true;
+      out.push(" ");
+    } else {
+      run = false;
+      out.push(ch);
+    }
+    if (out.length > 60) return out.slice(0, 57).join("") + "...";
+  }
+  return out.join("");
 }
 
 /** DESIGN.md 4.12: the longest span is kept first, then the next longest that

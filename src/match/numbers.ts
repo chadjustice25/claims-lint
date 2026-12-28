@@ -116,6 +116,20 @@ const RUN = /[\p{L}\p{M}\p{N}]+/gu;
 const ALNUM = /[\p{L}\p{M}\p{N}]/uy;
 const FRACTION_SLASH = "\u2044";
 const MONTH_WORD = new RegExp(`^${MONTH}$`, "i");
+/** The words that make a number open-ended after `or`: `12 or more`, `12 or longer` (DESIGN.md 4.10). */
+const OR_MORE = new Set(["more", "longer", "greater", "higher"]);
+const ALNUM_CHAR = /^[\p{L}\p{M}\p{N}]$/u;
+const NUMBER_WORD = new Set(["hundred", "dozen", "dozens", "half"]);
+const OR_MORE_AFTER = /(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)or(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)(?:more|longer|greater|higher)(?![\p{L}\p{Nd}])/iuy;
+
+/** Where `or more` (or `or longer`, `or greater`, `or higher`) ends when it stands straight after
+ *  `pos`, one run of whitespace between; undefined when it does not. The noun or unit of a count
+ *  is followed by it: `12 hours or more` (DESIGN.md 4.10, "Open-ended after the noun"). */
+export function orMoreAfter(text: string, pos: number): number | undefined {
+  OR_MORE_AFTER.lastIndex = pos;
+  const m = OR_MORE_AFTER.exec(text);
+  return m === null ? undefined : pos + m[0].length;
+}
 
 function isDigit(c: string | undefined): boolean {
   return c !== undefined && c >= "0" && c <= "9";
@@ -175,6 +189,10 @@ function tokenize(text: string): Tok[] {
           while (text[end] === "." && isDigit(text[end + 1])) end += 1 + runAt(end + 1).length;
           bad = true;
         }
+      } else {
+        // Digits that touch a letter (13.5V): the whole of it is no number, not even the 13.
+        end += 1 + f.length;
+        bad = true;
       }
     }
     if (text[end] === FRACTION_SLASH) bad = true;
@@ -227,63 +245,148 @@ function findYears(
 ): Map<number, "certain" | "likely"> {
   const out = new Map<number, "certain" | "likely">();
   const word = (k: number): string => (toks[k]?.kind === "word" ? (toks[k] as Tok).w : "");
-  const spaced = (k: number): boolean => ws((toks[k] as Tok).e, (toks[k + 1] as Tok).s);
+  const spaced = (k: number): boolean => toks[k + 1] !== undefined && ws((toks[k] as Tok).e, (toks[k + 1] as Tok).s);
   const size = (k: number): number => (toks[k] as Tok).e - (toks[k] as Tok).s;
   const isYear = (k: number): boolean => {
     const t = toks[k];
     return t?.kind === "num" && t.whole && size(k) === 4 && (t.v.startsWith("19") || t.v.startsWith("20"));
   };
-  /** One or two digits with a `/` straight after them, and a number straight after that. */
-  const slashed = (k: number): boolean => {
+  /** The value of a whole number of one or two digits, else -1. */
+  const small = (k: number): number => {
+    const t = toks[k];
+    if (t?.kind !== "num" || !t.whole || size(k) > 2) return -1;
+    return t.v.length === 1 ? t.v.charCodeAt(0) - 48 : (t.v.charCodeAt(0) - 48) * 10 + t.v.charCodeAt(1) - 48;
+  };
+  /** Is token k followed straight by the separator `c` and the number token after it? */
+  const joined = (k: number, c: string): boolean => {
     const t = toks[k];
     const n = toks[k + 1];
-    return t?.kind === "num" && t.whole && size(k) <= 2 && text[t.e] === "/" && n?.kind === "num" && n.s === t.e + 1;
+    return t?.kind === "num" && n?.kind === "num" && n.s === t.e + 1 && text[t.e] === c;
   };
-  /** The last token of the date that starts at k (`2019`, `May 2019`, `05/2019`, `12/05/2019`), or -1. */
-  const dateAt = (k: number): number => {
-    if (isYear(k)) return k;
-    if (isYear(k + 1)) {
-      if (slashed(k)) return k + 1;
-      if (MONTH_WORD.test(word(k))) {
-        const e = (toks[k] as Tok).e;
-        if (ws(text[e] === "." ? e + 1 : e, (toks[k + 1] as Tok).s)) return k + 1;
+  /** The year that 4-digit year y1 and two digits y2 stand for: 2019-20 is 2020, 1999-00 is 2000.
+   *  It must fall after y1 and in 2099 at the latest. */
+  const shortYear = (y1: number, y2: number): boolean => {
+    const a = (toks[y1] as Tok).v;
+    const b = (toks[y2] as Tok).v;
+    if (b.length !== 2) return false;
+    const base = (a.charCodeAt(2) - 48) * 10 + a.charCodeAt(3) - 48; // the last two digits of y1
+    const century = (a.charCodeAt(0) - 48) * 1000 + (a.charCodeAt(1) - 48) * 100;
+    let e = century + (b.charCodeAt(0) - 48) * 10 + b.charCodeAt(1) - 48;
+    if (e <= century + base) e += 100;
+    return e <= 2099;
+  };
+  const capital = (k: number): boolean => /\p{Lu}/u.test(text[(toks[k] as Tok).s] as string);
+  const month = (k: number): boolean => MONTH_WORD.test(word(k));
+  /** Is the month token k followed by a full stop that belongs to it (`Sept. 2019`)? */
+  const monthEnd = (k: number): number => ((toks[k] as Tok).e < text.length && text[(toks[k] as Tok).e] === "." ? (toks[k] as Tok).e + 1 : (toks[k] as Tok).e);
+  const monthThen = (k: number, n: number): boolean => toks[n] !== undefined && ws(monthEnd(k), (toks[n] as Tok).s);
+
+  interface Found {
+    /** The last token of the date. */
+    last: number;
+    /** `year`: a bare year; `date`: more than that, no count at all; `day`: only the day of a
+     *  month name, which counts when its noun comes straight after (`In May 12 engineers`). */
+    kind: "year" | "date" | "day";
+    /** The token of a `day`. */
+    day?: number;
+  }
+  /** The date that starts at token k (`2019`, `May 2019`, `05/2019`, `2020/12/31`, `March 15, 2019`). */
+  const dateAt = (k: number): Found | undefined => {
+    if (isYear(k)) {
+      for (const c of ["/", "-"]) {
+        // Year, month and day, or year and month: 2020/12/31, 2024-03-15, 2024-03.
+        const m = small(k + 1);
+        if (!joined(k, c) || m < 1 || m > 12) continue;
+        const d = small(k + 2);
+        if (joined(k + 1, c) && d >= 1 && d <= 31) return { last: k + 2, kind: "date" };
+        // 1990-12 may be a short year too: the reading that can still count wins.
+        if (!shortYear(k, k + 1)) return { last: k + 1, kind: "date" };
       }
+      return { last: k, kind: "year" };
     }
-    return slashed(k) && slashed(k + 1) && isYear(k + 2) ? k + 2 : -1;
+    if (month(k)) {
+      // Month day, year: March 15, 2019. Month year: May 2019.
+      const d = small(k + 1);
+      if (monthThen(k, k + 1)) {
+        if (isYear(k + 1)) return { last: k + 1, kind: "date" };
+        if (d >= 1 && d <= 31) {
+          const e = (toks[k + 1] as Tok).e;
+          // A comma may follow the day, with or without a space after it.
+          const y = (toks[k + 2] as Tok | undefined)?.s ?? -1;
+          if (isYear(k + 2) && (text[e] === "," ? y === e + 1 || ws(e + 1, y) : ws(e, y))) return { last: k + 2, kind: "date" };
+          if (capital(k)) return { last: k + 1, kind: "day", day: k + 1 };
+        }
+      }
+      return undefined;
+    }
+    const n = small(k);
+    // Day month year, day month: 15 March 2019, 15 March.
+    if (n >= 1 && n <= 31 && month(k + 1) && ws((toks[k] as Tok).e, (toks[k + 1] as Tok).s)) {
+      if (isYear(k + 2) && monthThen(k + 1, k + 2)) return { last: k + 2, kind: "date" };
+      if (capital(k + 1)) return { last: k + 1, kind: "date" };
+    }
+    // With slashes or hyphens, the year last: 05/2019, 12/05/2019, 15-03-2024.
+    for (const c of ["/", "-"]) {
+      const ok = (j: number): boolean => (c === "/" ? small(j) >= 0 : small(j) >= 1 && small(j) <= 31);
+      if (!ok(k) || !joined(k, c)) continue;
+      if (isYear(k + 1) && (c === "/" || small(k) <= 12)) return { last: k + 1, kind: "date" };
+      if (ok(k + 1) && joined(k + 1, c) && isYear(k + 2)) return { last: k + 2, kind: "date" };
+    }
+    return undefined;
   };
   const mark = (a: number, b: number, how: "certain" | "likely" = "certain"): void => {
     for (let i = a; i <= b; i++) if (how === "certain" || !out.has(i)) out.set(i, how);
   };
+  /** A year, or the pair of years of a range, written `to`, `and` (after `between`), `or` or a dash. */
+  const SPAN_GAP = /^\s*[-\u2013\u2014]\s*$/u;
+  /** Years that follow one another: `2019, 2020 and 2021`. */
+  const LIST_GAP = /^(?:\s*,\s*|\s+(?:and|or)\s+|\s*&\s*|\s*,\s*(?:and|or|&)\s+)$/iu;
 
   for (let k = 0; k < toks.length; k++) {
-    const last = dateAt(k);
-    if (last === -1) continue;
-    if (last > k) mark(k, last);
+    const d = dateAt(k);
+    if (d === undefined) continue;
+    const last = d.last;
+    if (d.kind === "day") {
+      // The day of a month name counts only when its noun is straight after it.
+      mark(d.day as number, d.day as number, "likely");
+      k = last;
+      continue;
+    }
+    if (d.kind === "date") mark(k, last);
     const before = k > 0 && spaced(k - 1) ? word(k - 1) : "";
-    // The other end of a range: after a dash, after `to`, or after the `and` of `between`.
+    // A year straight before a comma, a colon, a semicolon or a closing bracket names a year.
+    const after = text[(toks[last] as Tok).e];
+    if (d.kind === "year" && after !== undefined && ",:;)]}".includes(after)) mark(k, last);
+    // Joined to a year before it that is no count: `in 2019, 2020 and 2021`.
+    if (d.kind === "year") {
+      const p = isYear(k - 1) ? k - 1 : isYear(k - 2) && (word(k - 1) === "and" || word(k - 1) === "or") ? k - 2 : -1;
+      if (p >= 0 && out.get(p) === "certain" && LIST_GAP.test(text.slice((toks[p] as Tok).e, (toks[k] as Tok).s))) {
+        mark(k, last);
+      }
+    }
+    // The other end of a range: after a dash, a slash, `to`, `or`, or the `and` of `between`.
     const nx = toks[last + 1];
     if (nx !== undefined) {
       const gap = text.slice((toks[last] as Tok).e, nx.s);
       const joint = word(last + 1);
       let far = -1;
-      if (/^\s*[-\u2013\u2014]\s*$/u.test(gap)) far = last + 1;
-      else if (joint === "to" || (joint === "and" && before === "between")) {
+      if (SPAN_GAP.test(gap) || (gap === "/" && d.kind === "year")) far = last + 1;
+      else if (joint === "to" || joint === "or" || (joint === "and" && before === "between")) {
         if (toks[last + 2] !== undefined && spaced(last) && spaced(last + 1)) far = last + 2;
       }
-      const end = far === -1 ? -1 : dateAt(far);
-      if (end !== -1) {
+      const farDate = far === -1 ? undefined : dateAt(far);
+      if (farDate !== undefined && farDate.kind !== "day") {
+        const end = farDate.last;
         // Two bare years with no space around the dash, or with a word between them, read as
         // a range of counts too. A date on either side, or a dash with spaces, does not.
-        const bare = last === k && end === far && (far > last + 1 || gap.length === 1);
+        const bare = d.kind === "year" && farDate.kind === "year" && (far > last + 1 || gap.length === 1);
         mark(k, last, bare ? "likely" : "certain");
         mark(far, end, bare ? "likely" : "certain");
       } else if (far !== -1 && (word(far) === "present" || word(far) === "current")) {
         mark(k, last);
-      } else if (far === last + 1 && gap.length === 1 && nx.kind === "num" && nx.whole && size(far) === 2) {
-        // 2019-20
-        if (nx.v > (toks[last] as Tok).v.slice(2)) {
-          mark(k, far, "likely");
-        }
+      } else if (far === last + 1 && gap.length === 1 && d.kind === "year" && shortYear(k, far)) {
+        // 2019-20, 2019/20, 1999-00
+        mark(k, far, "likely");
       }
     }
     if (before === "since" || before === "until" || before === "during") mark(k, last);
@@ -293,8 +396,10 @@ function findYears(
   return out;
 }
 
-/** Every number expression of the text (DESIGN.md 4.10), in order, none overlapping. */
-export function findNumbers(text: string): NumberExpr[] {
+/** Every number expression of the text (DESIGN.md 4.10), in order, none overlapping.
+ *  `lineStart` says that the text begins a line, so that the number of a list marker
+ *  (`6. Item`, `6) Item`) at its start is no number. */
+export function findNumbers(text: string, lineStart = false): NumberExpr[] {
   const toks = tokenize(text);
   const out: NumberExpr[] = [];
 
@@ -357,7 +462,12 @@ export function findNumbers(text: string): NumberExpr[] {
     const first = toks[at];
     const before = toks[at - 1];
     if (s !== undefined && s.v >= 1 && first !== undefined && before !== undefined && ws(before.e, first.s)) {
-      return { n: n + (at - k) + s.n, v: addWhole(v, String(s.v)), whole: true };
+      // `one hundred and two hundred` are two numbers: a number that a `hundred` or a `dozen`
+      // follows starts one of its own.
+      const after = at + s.n;
+      const ta = toks[after];
+      const own = ta !== undefined && (next(after, "hundred") || next(after, "dozen"));
+      if (!own) return { n: n + (at - k) + s.n, v: addWhole(v, String(s.v)), whole: true };
     }
     return { n, v, whole: true };
   };
@@ -400,8 +510,9 @@ export function findNumbers(text: string): NumberExpr[] {
   const tail = (last: number): { n: number; end: number; open: boolean } => {
     const end = (toks[last] as Tok).e;
     if (text[end] === "+") return { n: 0, end: end + 1, open: true };
-    if (next(last + 1, "or") && next(last + 2, "more")) {
-      return { n: 2, end: (toks[last + 2] as Tok).e, open: true };
+    const w2 = word(last + 2);
+    if (next(last + 1, "or") && w2 !== undefined && OR_MORE.has(w2.w) && next(last + 2, w2.w)) {
+      return { n: 2, end: w2.e, open: true };
     }
     return { n: 0, end, open: false };
   };
@@ -438,7 +549,10 @@ export function findNumbers(text: string): NumberExpr[] {
   const yearOf = (k: number, n: number): NumberExpr["year"] => {
     let y: NumberExpr["year"];
     for (let i = k; i < k + n; i++) {
-      if ((toks[i] as Tok).kind !== "num") continue;
+      const tk = toks[i] as Tok;
+      // A number written in words is no year: "from 2000 to ten hours" is a count.
+      if (tk.kind === "word" && (UNITS.has(tk.w) || TENS.has(tk.w) || NUMBER_WORD.has(tk.w))) return undefined;
+      if (tk.kind !== "num") continue;
       const m = years.get(i);
       if (m === undefined) return undefined;
       if (y !== "likely") y = m;
@@ -482,9 +596,27 @@ export function findNumbers(text: string): NumberExpr[] {
     }
   };
 
+  /** Is the number of a list marker at the start of the line, as in `6. Item` or `6) Item`? */
+  let lead0 = 0;
+  while (lead0 < text.length && (text[lead0] === " " || text[lead0] === "\t")) lead0++;
+  const listMarker = (t: Tok): boolean =>
+    lineStart &&
+    t.kind === "num" &&
+    t.whole &&
+    t.s === lead0 &&
+    (text[t.e] === "." || text[t.e] === ")") &&
+    (text[t.e + 1] === undefined || text[t.e + 1] === " " || text[t.e + 1] === "\t" || text[t.e + 1] === "\n");
+  /** A number that stands later in a hyphenated word (`level-6`, `tier-six`) belongs to that
+   *  word: the parts of a range and of a number word were read with their first part. */
+  const laterPart = (t: Tok): boolean => t.s >= 2 && text[t.s - 1] === "-" && ALNUM_CHAR.test(text.slice(t.s - 2, t.s - 1));
+
   let k = 0;
   while (k < toks.length) {
     const t = toks[k] as Tok;
+    if (listMarker(t) || laterPart(t)) {
+      k++;
+      continue;
+    }
     if (t.kind === "word") {
       if (t.w === "dozens") {
         k = emit(k, 1, t.e, "24", false, true);

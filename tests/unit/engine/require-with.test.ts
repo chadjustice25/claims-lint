@@ -209,7 +209,20 @@ describe("T-REQ-05: a term outside the window fails (T-ADV-07)", () => {
 });
 
 describe("require_with and a link's address", () => {
-  // The address of a link stands apart from its sentence (DESIGN.md 4.3): `Checked.apart` says where.
-  // The engine does not use it yet.
-  it.todo("023: a `with` term in a link's address counts only in the window of that link, never in a sentence beside it");
+  // The address of a link stands apart from its sentence (DESIGN.md 4.3): `Checked.apart` says where,
+  // and the address belongs to the window in which its link stands (DESIGN.md 4.9).
+  const vendor = (window: "line" | "segment" | "paragraph") =>
+    requireWith({ id: "JD-002", when: ["Larkspur"], with: [["contract"]], window });
+  it("a `with` term in a link's address counts only in the window of that link, never in a sentence beside it", () => {
+    for (const [window, src] of [
+      ["segment", "Larkspur worked [here](https://example.com/contract). Larkspur also.\n"],
+      ["line", "Larkspur [site](https://example.com/contract)\nLarkspur again\n"],
+      ["paragraph", "Larkspur [site](https://example.com/contract)\n\nLarkspur again\n"],
+    ] as const) {
+      const r = vendor(window);
+      const out = judge(fileOf(r), r, src, "md");
+      expect(out.findings, window).toHaveLength(1);
+      expect(out.findings[0]?.start, window).toBe((out.texts[0] as string).lastIndexOf("Larkspur"));
+    }
+  });
 });

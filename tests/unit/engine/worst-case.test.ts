@@ -190,3 +190,77 @@ describe("1 MB of mixed prose with every rule", () => {
     expect((results.get("JD-003") as RuleResult).findings.length).toBeGreaterThan(0);
   });
 });
+
+// The rules of the work order 023: each stays under one second, the engine alone.
+describe("worst cases of the review fixes (B-F1, B-F2, B-F18)", () => {
+  const ONE_SECOND = 1000;
+  const base = {
+    line: 1, status: "approved", message: "m", source: { kind: "external", ref: "r" },
+    fixtures: { must_fail: [], must_pass: [] }, known_limits: [],
+  } as const;
+  const timed = (rule: Rule, text: string, format: Format = "txt"): { ms: number; r: RuleResult } => {
+    const t = pieces(text, format)[0]?.checked as Piece["checked"];
+    const t0 = performance.now();
+    const r = runRule(rule, t, { case: "insensitive", counts: () => true });
+    return { ms: performance.now() - t0, r };
+  };
+
+  it("(B-F1) overlapping terms: `a a` in 200 KB of `a a a ...`", () => {
+    const rule = { ...base, id: "XX-001", type: "forbid", severity: "error", terms: ["a a"], allow: [] } as Rule;
+    const { ms, r } = timed(rule, "a ".repeat(100_000));
+    expect(ms).toBeLessThan(ONE_SECOND);
+    expect(r.findings).toHaveLength(50_000);
+  });
+
+  it("(B-F1) an exception that overlaps itself over 200 KB, and a `with` group that does", () => {
+    const masked = {
+      ...base, id: "XX-001", type: "forbid", severity: "error", terms: ["a"],
+      allow: [{ id: "XX-001-A1", terms: ["a a"], reason: "r", fixture: "f", line: 1 }],
+    } as Rule;
+    const a = timed(masked, "a ".repeat(100_000));
+    expect(a.ms).toBeLessThan(ONE_SECOND);
+    expect(a.r.findings).toEqual([]);
+    expect(a.r.allowed).toHaveLength(100_000);
+    const req = { ...base, id: "XX-002", type: "require_with", severity: "error", when: ["a a"], with: [["a a"]], window: "paragraph" } as Rule;
+    const b = timed(req, "a ".repeat(100_000));
+    expect(b.ms).toBeLessThan(ONE_SECOND);
+    expect(b.r.findings).toEqual([]);
+  });
+
+  it("(B-F2) 20,000 anchors and 20,000 neighbours in one segment", () => {
+    const rule = {
+      ...base, id: "XX-001", type: "forbid", severity: "error", terms: ["go"], allow: [],
+      near: { terms: ["now", "soon"], words: 3 },
+    } as Rule;
+    const { ms, r } = timed(rule, "go now ".repeat(20_000));
+    expect(ms).toBeLessThan(ONE_SECOND);
+    expect(r.findings).toHaveLength(20_000);
+    const hyphens = timed({ ...rule, terms: ["go"], near: { terms: ["go"], words: 1 } } as Rule, "go-".repeat(40_000) + "go");
+    expect(hyphens.ms).toBeLessThan(ONE_SECOND);
+  });
+
+  it("(B-F6) 20,000 nouns and neighbours in one segment, with a mask on every noun", () => {
+    const rule = {
+      ...base, id: "XX-003", type: "ceiling", severity: "error", nouns: ["hours", "days"], max: 5, gap_words: 2,
+      bare_upper_bound: "ignore",
+      near: { terms: ["battery", "charge"], words: 3 },
+      allow: [{ id: "XX-003-A1", terms: ["hours"], against: ["charge"], reason: "r", fixture: "f", line: 1 }],
+    } as Rule;
+    const { ms, r } = timed(rule, "battery charge 12 hours days ".repeat(20_000));
+    expect(ms).toBeLessThan(ONE_SECOND);
+    expect(r.findings.length).toBeGreaterThan(0);
+  });
+
+  it("(B-F18) a 200 KB run of hyphenated numbers before a noun", () => {
+    const rule = {
+      ...base, id: "WL-005", type: "ceiling", severity: "error", nouns: ["%"], max: 30, gap_words: 0,
+      bare_upper_bound: "ignore", near: { terms: ["power"], words: 8 }, allow: [],
+    } as Rule;
+    for (const text of ["power " + "1-".repeat(99_995) + "1%", "power " + "1-".repeat(50_000) + "x-".repeat(25_000) + "1%"]) {
+      const { ms } = timed(rule, text);
+      expect(ms).toBeLessThan(ONE_SECOND);
+    }
+    const noun = { ...rule, nouns: ["engineers"], max: 1, gap_words: 5 } as Rule;
+    expect(timed(noun, "power " + "1+".repeat(100_000) + "-engineers").ms).toBeLessThan(ONE_SECOND);
+  });
+});
