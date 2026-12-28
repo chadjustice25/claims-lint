@@ -829,7 +829,7 @@ The longest form wins, and no two number expressions overlap. After `between`, a
 
 The day of a date without a year is no count either, when the month name has its capital: `15 March`, `on March 15`, `March 15,`. "In May 12 engineers joined" holds the count 12. A range is one of years only when both of its ends are: "from 2000 to ten hours" is a count. "Straight after" means that only whitespace, or the hyphen of one word, stands between: `2000-hour` is a count.
 
-A year with none of these beside it is a count: "2019 engineers". A real count that reads as a year is missed when a word stands before its noun ("in 2000 private homes"); that is part of limit L5.
+A year with none of these beside it is a count: "2019 engineers". A real count that reads as a year is missed when a word stands before its noun ("in 2000 private homes") or a comma follows it ("By 2020, engineers"); that is part of limit L5.
 
 **List numbers are not counts.** The number of a list marker (§4.6 rule 3) at the start of a line, `6. Item` or `6) Item`, is not a number expression.
 

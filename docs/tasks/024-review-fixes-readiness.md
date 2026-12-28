@@ -1,5 +1,5 @@
 # 024-review-fixes-readiness (milestone M4)
-**Status:** open · **Branch:** `task/024-review-fixes-readiness`
+**Status:** merged · **Branch:** `task/024-review-fixes-readiness`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "024-review-fixes-readiness",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/024-review-fixes-readiness",
  "owns": [
@@ -103,6 +103,7 @@ The readiness checks cannot pass over a private word, a secret or a missing requ
 ## Known gaps
 - The paths of the private inputs are visible in the process list of the maintainer's own machine while a check runs. Accepted.
 - Blobs that no ref reaches are not scanned: a push does not send them.
+- gitleaks does not look into tag messages or binary files, and it honours a `gitleaks:allow` comment and a `.gitleaks.toml` or `.gitleaksignore` in the repository. This repository has none of these.
 
 ## Done when
 - [ ] `scripts/public-readiness.sh --ci` prints one PASS per item on this repository and exits 0. If your sandbox blocks one of its tools, say which.
@@ -116,7 +117,12 @@ The readiness checks cannot pass over a private word, a secret or a missing requ
 - C-F20 to C-F28: 025.
 
 ## Result
-Not started.
+Merged 2026-12-27 as `e1ede61` (worker) and `c471c0e` (orchestrator). The gate passes on both with the ownership check on: `PASS npm-check: type check clean, 1466 tests passed in 56 files; only owned paths changed`. The worker's own three gate runs each failed on one slow test of order 020's time, `inherited errexit`, while two workers shared the machine; that test is now shorter. Worker: Sonnet 5.5 at medium effort, 321,308 tokens, 118 tool calls, about 89 minutes. Merged = first gate-passed commit: no.
+
+- All 19 findings are fixed. `scripts/public-readiness.sh --local` passes its 13 items on this repository, and `--ci` its 8.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-Not started.
+The orchestrator read the scripts in full and ran them on 16 unusual repositories (a stash, a submodule, links, odd file names and others). No script had to change. Three things the secret scan leaves out were added to the known gaps; none of them exists in this repository.
+
+45 deliberate breakages: the worker's tests caught 32. The other eight that matter are caught after tests were added, and five change no result.

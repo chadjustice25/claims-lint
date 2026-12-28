@@ -1,5 +1,5 @@
 # 025-review-fixes-commands (milestone M1)
-**Status:** open · **Branch:** `task/025-review-fixes-commands`
+**Status:** merged · **Branch:** `task/025-review-fixes-commands`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "025-review-fixes-commands",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/025-review-fixes-commands",
  "owns": [
@@ -105,6 +105,7 @@
 
 ## Known gaps
 - Another process may replace a file between the comparison and the write. Not covered.
+- On a disk that ignores case, a missing input and a `--json` path that differ only in case are not seen as the same. No file is lost, because the input does not exist.
 
 ## Done when
 - [ ] `node dist/cli.js check - --rules examples/jane-doe/rules.yaml --json letter.txt < letter.txt`, in a temporary directory, exits 3 and leaves `letter.txt` as it was.
@@ -118,7 +119,12 @@
 - `README.md`: C-F29 to C-F32 are the orchestrator's.
 
 ## Result
-Not started.
+Merged 2026-12-27 as `9421867` (worker) and `ef2a1d6` (orchestrator). Attempt 1 passed the gate: `PASS npm-check: type check clean, 1455 tests passed in 55 files; only owned paths changed`. Worker: Sonnet 5.5 at medium effort, 161,229 tokens, 31 tool calls, about 13 minutes. Merged = first gate-passed commit: no.
+
+- All nine findings are fixed.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-Not started.
+The orchestrator read the source in full and tried a dozen unusual report paths: hard links, links through a folder, a loop of links, `/dev/stdout`, redirected output. No input was damaged, and no source had to change.
+
+27 deliberate breakages: the worker's tests caught 21. Four more are caught after tests were added, one changes no result, and one (two files with the same number on two disks) cannot be tested on one disk.

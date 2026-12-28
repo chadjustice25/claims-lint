@@ -119,8 +119,8 @@ AI agents wrote the code, and I ran the process. I set the scope, settled the de
 2. **Work orders.** An orchestrating agent (Claude Opus or Claude Fable) cut the work into the orders in [`docs/tasks/`](docs/tasks). Each names the files a worker may change, the checks it must pass and what is out of scope.
 3. **Usually one worker per order.** A smaller model (Claude Sonnet 5.5) built most of them, each in its own copy of the repository. The orchestrator did three small ones itself.
 4. **A gate.** A script decided whether the work passed: type check, every test, and no file changed that the order does not list.
-5. **A reading after the gate.** The orchestrator read the code and broke it on purpose to see whether a test noticed. It changed something in every order that a worker built from 014 to 020, after the gate had passed, among them real bugs: `nine<br>engineers` was read as one word, and "no more than five" as six or more.
-6. **Reviews by other vendors' models.** Models from Google and OpenAI reviewed most of the orders up to 013. The orchestrator tried to reproduce each finding before anything was changed, and [`docs/reviews/`](docs/reviews) holds the reviews and what came of them.
+5. **A reading after the gate.** The orchestrator read the code and broke it on purpose to see whether a test noticed. It changed something in every order that a worker built from 014 on, after the gate had passed, sometimes only the tests and sometimes real bugs: `nine<br>engineers` was read as one word, and "no more than five" as six or more.
+6. **Reviews by other vendors' models.** Models from Google and OpenAI reviewed most of the orders up to 013, and an OpenAI model reviewed 014 to 021 together. That last review found 75 problems, and I had them all fixed before release. The fixes themselves, orders 022 to 025, have had no outside review. The orchestrator tried to reproduce each finding before anything was changed, and [`docs/reviews/`](docs/reviews) holds the reviews and what came of them.
 7. **Checks before each push.** Some checks use private lists of names and paths, so they can't run on GitHub. I run them on my own machine before each push.
 
 Each order's file ends with its result, including what went wrong. These are the workers' logged attempts and tokens:
@@ -149,7 +149,10 @@ Each order's file ends with its result, including what went wrong. These are the
 | [020](docs/tasks/020-readiness-scripts.md) | Checks before going public | 1 | 274,873 |
 | [021](docs/tasks/021-first-run-fixes.md) | Fixes from the first real runs | 0 | - |
 | [022](docs/tasks/022-review-fixes-text.md) | Fixes from a review: reading text | 1 | 352,335 |
-| **Total** | | **23** | **3,706,953** |
+| [023](docs/tasks/023-review-fixes-rules.md) | Fixes from a review: judging text | 1 | 360,036 |
+| [024](docs/tasks/024-review-fixes-readiness.md) | Fixes from a review: checks before going public | 1 | 321,308 |
+| [025](docs/tasks/025-review-fixes-commands.md) | Fixes from a review: commands and reports | 1 | 161,229 |
+| **Total** | | **26** | **4,549,526** |
 
 Orders with no attempts were done by the orchestrator. Its own tokens, and those of the reviews, are not in the table.
 

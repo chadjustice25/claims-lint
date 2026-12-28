@@ -1,5 +1,5 @@
 # 023-review-fixes-rules (milestone M1)
-**Status:** open · **Branch:** `task/023-review-fixes-rules`
+**Status:** merged · **Branch:** `task/023-review-fixes-rules`
 
 ```harness-spec
 {
@@ -7,7 +7,7 @@
  "id": "023-review-fixes-rules",
  "family": "code",
  "task_type": "cli",
- "status": "open",
+ "status": "merged",
  "assignee": null,
  "branch": "task/023-review-fixes-rules",
  "owns": [
@@ -110,6 +110,7 @@ Every claim that breaks a rule is reported, and dates, levels and list numbers a
 ## Known gaps
 - A real count written as a year before a comma ("By 2020, engineers") is not judged (§0.1, L5).
 - `or more` is read only straight after the noun or unit, not after further words ("12 hours a day or more").
+- `plus` is not read as `or more`: `12-plus engineers` is 12.
 
 ## Done when
 - [ ] `node dist/cli.js selftest` passes for both files under `examples/`.
@@ -124,7 +125,18 @@ Every claim that breaks a rule is reported, and dates, levels and list numbers a
 - Any new key in the rules file.
 
 ## Result
-Not started.
+Merged 2026-12-27 as `dd39ec5` (worker) and `8947d2f` (orchestrator), after 024 and 025. Attempt 1 passed the gate with the ownership check on and 1,597 tests. The merged commit passes it with 1,688, 024 and 025 included: `PASS npm-check: type check clean, 1688 tests passed in 59 files; ownership not checked (HARNESS_OWNED unset)`. Ownership was not checked there because the orchestrator's commit also changes `src/rules/load.ts`, `docs/DESIGN.md` and one test of order 022. Worker: Sonnet 5.5 at medium effort, 360,036 tokens, 92 tool calls, about 33 minutes. Merged = first gate-passed commit: no.
+
+- All 24 items are fixed. B-F12 was the design's wording, and a test now holds the finding in place.
+- An exception whose `against` leaves out every term it could cover is now V18, a dead exception, as the engine never applies it.
+- `npm audit`, run before the merge: 0 vulnerabilities.
 
 ## Review
-Not started.
+The orchestrator read the source in full, probed it, and changed four things that the gate had passed:
+
+1. The new rule that a number later in a hyphenated word is not a count also hid real counts: `half-dozen`, `up-to-12`, `more-than-12` and the 12 of `10-to-12` were no longer found. The words of one form may now be joined by hyphens, which also reads `five-hundred` as 500 (it was 100 before this order too).
+2. The rules file was read twice, to see how a limit is written. A second read hung when the file came through a named pipe. The loader now keeps the text of each number.
+3. A limit written as a YAML alias was compared with the alias's name, so `*12` standing for 5 was refused.
+4. V18 did not follow `against`.
+
+75 deliberate breakages: the tests caught 59. Ten more are caught after tests were added. One changed only the wording of a reason, which is now pinned, and five change no result.
