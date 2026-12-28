@@ -137,6 +137,9 @@ describe("P12 check-provenance.js: each way the README can be wrong is a FAIL", 
     expect(r.code).toBe(1);
     expect(r.stdout).toContain("row 5 of the table cannot be read");
     expect(r.last).toMatch(/^FAIL provenance: /);
+    // A second line of dashes is not the line under the header.
+    const dashes = run(root(README.replace("| **Total**", "| --- | --- | --- | --- |\n| **Total**")), log(LOG));
+    expect([dashes.code, dashes.last]).toEqual([1, "FAIL provenance: 1 problem (first: row 5 of the table cannot be read)"]);
     // The neighbouring case: the table as it is passes.
     expect(run(root(), log(LOG)).code).toBe(0);
   });

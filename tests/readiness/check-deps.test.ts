@@ -126,7 +126,7 @@ describe("T-NET-01 (C-F13): the package behind a dependency name is the approved
   };
 
   it("T-NET-01 (C-F13): refuses an alias, an address, a git or file source, a tag and a link, in both files", () => {
-    for (const spec of ["npm:typescript@7.0.2", "https://example.test/yaml.tgz", "git+https://example.test/yaml.git", "github:eemeli/yaml", "eemeli/yaml", "file:../yaml", "link:../yaml", "workspace:*", "latest", "", "1.0.0 || npm:x@1"]) {
+    for (const spec of ["npm:typescript@7.0.2", "https://example.test/yaml.tgz", "git+https://example.test/yaml.git", "github:eemeli/yaml", "eemeli/yaml", "file:../yaml", "link:../yaml", "workspace:*", "latest", "", "1.0.0 || npm:x@1", ">=1.0.0 latest"]) {
       const r = check(withSpec(spec));
       expect([spec, r.code]).toEqual([spec, 1]);
       expect(r.stdout).toContain('package.json: "yaml" is not a version range from the npm registry');
@@ -154,6 +154,7 @@ describe("T-NET-01 (C-F13): the package behind a dependency name is the approved
     expect(other((e) => ({ ...e, resolved: "https://example.test/yaml/-/yaml-1.0.0.tgz" }), "host")).toMatch(/does not resolve to the registry package of that name/);
     expect(other((e) => ({ ...e, resolved: undefined }), "no address")).toMatch(/does not resolve to the registry package of that name/);
     expect(other((e) => ({ link: true, resolved: "../yaml" }), "link")).toMatch(/has no registry version/);
+    expect(other((e) => ({ ...e, link: true }), "a link with all the rest right")).toMatch(/has no registry version/);
     expect(other((e) => ({ ...e, integrity: undefined }), "integrity")).toMatch(/has no integrity hash/);
   });
 

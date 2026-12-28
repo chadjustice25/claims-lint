@@ -143,6 +143,7 @@ describe("P1 reads what counts", () => {
     const hidden: Record<string, string> = {
       comment: README.replace(body, `<!--\n${body}-->\n\n`),
       "code block": README.replace(body, "```\n" + body + "```\n\n"),
+      "a heading of another level": README.replace("## What this does not do", "### What this does not do"),
       "indented code": README.replace(body, body.replace(/^/gm, "    ") + "\n"),
     };
     for (const [what, readme] of Object.entries(hidden)) {
@@ -165,7 +166,7 @@ describe("P1 reads what counts", () => {
 
 describe("P2 licence text", () => {
   it("T-RDY-17 (C-F17): fails for a licence of white space only, or without the warranty text", () => {
-    for (const text of [" \n", "\n\n\t\n", LICENSE.slice(0, LICENSE.indexOf("THE SOFTWARE IS PROVIDED")), "MIT\n"]) {
+    for (const text of [" \n", "\n\n\t\n", LICENSE.slice(0, LICENSE.indexOf("THE SOFTWARE IS PROVIDED")), LICENSE.replace(/The above copyright[^]*?Software\.\n/, ""), "MIT\n"]) {
       const dir = variant((d) => write(d, "LICENSE", text));
       const r = ready(dir, "--ci");
       expect([JSON.stringify(text), r.code]).toEqual([JSON.stringify(text), 1]);
@@ -200,6 +201,8 @@ describe("P13 reads each uses value", () => {
       (w: string) => w.replace(`@${sha} # v7.0.1`, `@v4\n        name: "pinned @${sha}"`),
       (w: string) => w.replace(`@${sha} # v7.0.1`, `@v4\n        with:\n          ref: ${sha}@${sha}`),
       (w: string) => w.replace(`@${sha} # v7.0.1`, `@${sha.slice(1)}`),
+      (w: string) => w.replace(`@${sha} # v7.0.1`, `@${sha}0`),
+      (w: string) => w.replace(`@${sha} # v7.0.1`, `@main@${sha}`),
       (w: string) => w.replace(`@${sha} # v7.0.1`, `@${sha.toUpperCase().replace(/[A-F]/g, "g")}`),
       (w: string) => w.replace("- uses: actions/checkout@" + sha + " # v7.0.1", `- uses: "actions/checkout@v4" # @${sha}`),
       (w: string) => w.replace("- uses: actions/checkout@" + sha + " # v7.0.1", `- uses: >-\n          actions/checkout@v4`),

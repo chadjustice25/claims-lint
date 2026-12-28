@@ -56,6 +56,11 @@ describe("what P4 and P6 print", () => {
     const r = run(dir);
     expect(r.code).toBe(1);
     quiet(r, WORD, PATH_WORD);
+    // A pattern written for one line of a name: the name as printed, on one line, would not match it.
+    const line = variant((d) => write(d, `a\n${PATH_WORD}.txt`, `${WORD}\n`));
+    const byLine = run(line, { PRIVATE_PATTERNS: `^${PATH_WORD}[.]txt$\n` });
+    expect(byLine.last).toMatch(/^FAIL public-readiness: P4 /);
+    quiet(byLine, PATH_WORD);
     // P4 passes when the denylist word is nowhere; then P6 names only what no list matches.
     const only6 = variant((d) => write(d, `\t${PATH_WORD}.txt`, `${PATH_WORD}\n`));
     const p6 = run(only6);
@@ -150,6 +155,16 @@ describe("what P4 and P6 print", () => {
     commit(branch, "on a branch");
     git(branch, ["checkout", "-q", "main"]);
     expect(run(branch, { PRIVATE_PATTERNS: patterns }).last).toMatch(/^FAIL public-readiness: P6 1 matching lines/);
+    // A name that only a merge brings in: neither of its parents has it.
+    const merged = variant(() => {});
+    const [head, tree] = [git(merged, ["rev-parse", "HEAD"]).trim(), git(merged, ["rev-parse", "HEAD^{tree}"]).trim()];
+    write(merged, `${PATH_WORD}.txt`, "x\n");
+    git(merged, ["add", "-A"]);
+    const withName = git(merged, ["write-tree"]).trim();
+    git(merged, ["reset", "-q", "--hard"]);
+    const [a, b] = ["a", "b"].map((m) => git(merged, ["commit-tree", tree, "-p", head, "-m", m]).trim()) as [string, string];
+    git(merged, ["update-ref", "refs/heads/merged", git(merged, ["commit-tree", withName, "-p", a, "-p", b, "-m", "merge"]).trim()]);
+    expect(run(merged, { PRIVATE_PATTERNS: patterns }).last).toMatch(/^FAIL public-readiness: P6 \d+ matching lines: 0 in 0 tracked files, [12] in file names/);
   });
 
   it("T-RDY-09 (C-F9): a name with a line break is searched as its parts, and the denylist finds a word in a historical name", () => {
