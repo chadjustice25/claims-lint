@@ -136,6 +136,27 @@ describe("T-JSON-03 (C-F22): a symbolic link to an input that does not exist yet
     expect(s.stdout).toBe('ERROR claims-lint: --json would overwrite "a/x.txt"\n');
     expect(existsSync(join(dir, "a/x.txt"))).toBe(false);
   });
+  it("a link by its full address, a loop of links, and two names in a folder that does not exist", () => {
+    const dir = workDir();
+    symlinkSync(join(dir, "gone.txt"), join(dir, "full"));
+    const full = claims(["check", "gone.txt", ...R, "--json", "full"], { dir });
+    expect(full.stdout).toBe('ERROR claims-lint: --json would overwrite "full"\n');
+    symlinkSync("two", join(dir, "one"));
+    symlinkSync("one", join(dir, "two"));
+    const loop = claims(["check", "gone.txt", ...R, "--json", "one"], { dir });
+    expect([loop.code, loop.last]).toEqual([3, 'ERROR claims-lint: cannot read "gone.txt": not found (+1 more error)']);
+    expect(loop.stdout).toContain('cannot write "one": ');
+    // Not the same file, though neither exists: the report fails for its own reason.
+    const other = claims(["check", "nowhere/a.txt", ...R, "--json", "nowhere/b.txt"], { dir });
+    expect(other.stdout).not.toContain("would overwrite");
+    expect(other.stdout).toContain('cannot write "nowhere/b.txt": not found');
+  });
+  it("a file named - is not standard input", () => {
+    const dir = workDir();
+    const r = claims(["check", "-", ...R, "--json", "./-"], { dir, input: "Nothing here.\n" });
+    expect(r.code).toBe(0);
+    expect(JSON.parse(text(dir, "-")).exit_code).toBe(0);
+  });
   it("a report in a new place is still written, though the input is missing", () => {
     const dir = workDir();
     const r = claims(["check", "gone.txt", ...R, "--json", "new.json"], { dir });
@@ -225,6 +246,12 @@ describe("T-NSZ-08 (C-F23): a NUL character in a fixture is an ERROR", () => {
     expect(r.code).toBe(3);
     expect(r.stdout).toContain('"JD-004 allow JD-004-A1": not valid UTF-8 text at byte 22\n');
     expect(r.stdout).toContain('"JD-001 known_limits[0]": not valid UTF-8 text at byte 0\n');
+  });
+  it("counts bytes, not characters", () => {
+    const dir = workDir();
+    write(dir, "nul.yaml", forbidRules("XX-001", "alpha").replace('text: "nothing here"', 'text: "n\u00e9e\\0here"'));
+    const r = claims(["selftest", "--rules", "nul.yaml"], { dir });
+    expect(r.stdout).toContain('"XX-001 must_pass[0]": not valid UTF-8 text at byte 4\n');
   });
   it("check on the same bytes says the same thing", () => {
     const dir = workDir();

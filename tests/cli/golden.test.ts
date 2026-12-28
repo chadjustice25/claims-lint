@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLI, checkReport } from "./helpers.js";
 
@@ -61,7 +61,10 @@ describe.each(DIRS)("T-OUT-01 the whole output of every case in %s", (dir) => {
     const argv = field(expected, "command").split(" ");
     const report = argv[0] === "check" ? join(mkdtempSync(join(tmpdir(), "claims-lint-golden-")), "report.json") : undefined;
     const r = spawnSync(process.execPath, [CLI, ...argv, ...(report === undefined ? [] : ["--json", report])], { encoding: "utf8" });
-    if (report !== undefined) agrees(report, r.status, r.stdout);
+    if (report !== undefined) {
+      agrees(report, r.status, r.stdout);
+      rmSync(dirname(report), { recursive: true });
+    }
     expect(r.stdout).toBe(readFileSync(`${dir}/${name}.out`, "utf8"));
     expect(r.stdout.trimEnd().split("\n").pop()).toBe(field(expected, "last"));
     expect(r.stderr).toBe("");
