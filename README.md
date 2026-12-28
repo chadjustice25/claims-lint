@@ -8,6 +8,8 @@ It makes no model calls and uses no network. The same text and rules always give
 
 Proofline, another project of mine, will use it.
 
+AI agents wrote the code from 25 written work orders, and I ran the process. [How this was built](#how-this-was-built) has the checks, the outside reviews and what went wrong.
+
 ## See it work
 
 Jane Doe is invented, and so is everything in her ledger. Her résumé names an employer without the staffing vendor, and rounds "three to five engineers" up to five:
